@@ -44,7 +44,7 @@ function refrescarListas() {
 const rutas = [
   [/^\/$/, inicio],
   [/^\/nuevo$/, nuevo],
-  [/^\/auto\/(\w+)(?:\/(diagnostico|reparacion|historial))?(?:\/(\w+))?$/, vehiculo],
+  [/^\/auto\/(\w+)(?:\/(resumen|diagnostico|reparacion|historial))?(?:\/(\w+))?$/, vehiculo],
   [/^\/cliente\/(\w+)$/, fichaCliente],
   [/^\/diag\/(\w+)$/, (id) => S.getDiag(id) && vehiculo(S.getDiag(id).autoId, 'diagnostico', id)],
   [/^\/ajustes$/, ajustes],
@@ -75,12 +75,25 @@ function volver(fallback = '/') {
   else go(fallback, { replace: true, nav: 'atras' });
 }
 
+// Las tres opciones del menú son la base: no se apilan una arriba de otra.
+const seccionDe = (r) => (/^\/nuevo/.test(r || '') ? '/nuevo' : r === '/ajustes' ? '/ajustes' : '/');
+let tabPendiente = null;
+function irA(r) {
+  if (rutaActual === r) return scrollTo({ top: 0, behavior: 'smooth' });
+  const d = profundidad();
+  if (d > 0) {
+    tabPendiente = r;
+    history.go(-d);
+    return;
+  }
+  go(r, { replace: true, nav: 'pestana' });
+}
+
 // En el celular: la pantalla nueva entra deslizando (o con fundido entre pestañas).
 const animarPantallas = () =>
-  typeof document.startViewTransition === 'function' &&
-  !matchMedia('(prefers-reduced-motion: reduce)').matches &&
-  !matchMedia('(min-width: 1024px)').matches;
+  !matchMedia('(prefers-reduced-motion: reduce)').matches && !matchMedia('(min-width: 1024px)').matches;
 let transiciones = 0;
+const CLASES_PASO = ['entra', 'entra-adelante', 'entra-atras', 'entra-pestana'];
 
 function render({ pop = false, mantener = false, nav = pop ? 'atras' : null } = {}) {
   // Redibujar la misma pantalla (por un cambio que llegó) no es salir de ella.
@@ -108,27 +121,44 @@ function render({ pop = false, mantener = false, nav = pop ? 'atras' : null } = 
     }
   }
   if (!el) return go('/', { replace: true });
-  const aplicar = () => {
+  const menus = () => {
     pintarLateral(!v && !!S.db.taller);
+    pintarMenu(!v && !!S.db.taller);
+  };
+  // Lo que quedó de una animación anterior se va ya.
+  for (const s of app.querySelectorAll('.screen.sale')) s.remove();
+  const viejo = app.querySelector('.screen');
+  // Redibujar la misma pantalla no la hace aparecer de nuevo: así no parpadea.
+  if (mantener) el.classList.add('quieta');
+  // Si la pantalla nueva abre el teclado, va sin animación: iOS solo lo abre en el mismo toque.
+  if (viejo && nav && !mantener && !enfocar && !arrancando && animarPantallas()) {
+    // Se mueven las dos pantallas de verdad (no fotos): al terminar no hay salto ni recarga.
+    const r = viejo.getBoundingClientRect();
+    viejo.classList.remove(...CLASES_PASO, 'quieta');
+    Object.assign(viejo.style, { position: 'fixed', top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px`, margin: '0' });
+    viejo.inert = true;
+    viejo.classList.add('sale', `sale-${nav}`);
+    el.classList.add('entra', `entra-${nav}`);
+    menus();
+    app.append(el);
+    scrollTo(0, y);
+    sombraBarra();
+    const n = ++transiciones;
+    setTimeout(
+      () => {
+        viejo.remove();
+        // Queda quieta: si volviera a su animación de entrada, se vería como una recarga.
+        if (n === transiciones) el.classList.replace('entra', 'quieta');
+        el.classList.remove(...CLASES_PASO);
+      },
+      nav === 'pestana' ? 240 : 360,
+    );
+  } else {
+    menus();
     app.replaceChildren(el);
     scrollTo(0, y);
     sombraBarra();
-  };
-  // Si la pantalla nueva abre el teclado, va sin animación: iOS solo lo abre en el mismo toque.
-  let animada = false;
-  if (nav && !mantener && !enfocar && !arrancando && animarPantallas()) {
-    const raiz = document.documentElement;
-    const n = ++transiciones;
-    raiz.dataset.nav = nav;
-    const fin = () => n === transiciones && delete raiz.dataset.nav;
-    try {
-      document.startViewTransition(aplicar).finished.then(fin, fin);
-      animada = true;
-    } catch {
-      fin();
-    }
   }
-  if (!animada) aplicar();
   // Enfocar en el mismo toque que abrió la pantalla: así el teclado sube solo (iOS incluido).
   // Si solo se redibujó por un cambio que llegó, no se abre el teclado.
   if (enfocar && !misma) enfocar.focus({ preventScroll: true });
@@ -177,11 +207,27 @@ addEventListener('popstate', () => {
     f?.();
     return;
   }
+  // Volvió a la base para ir a otra opción del menú.
+  if (tabPendiente) {
+    const r = tabPendiente;
+    tabPendiente = null;
+    if (ruta() !== r) history.replaceState({ depth: 0 }, '', '#' + r);
+    return render({ nav: 'pestana' });
+  }
   render({ pop: true });
 });
 
 function sombraBarra() {
   document.querySelector('.screen > .bar, .screen > .search')?.classList.toggle('scrolled', scrollY > 4);
+  // Vehículo: al bajar, el encabezado grande se va y queda una barra chica arriba.
+  const veh = document.querySelector('.screen.vehiculo');
+  if (veh) {
+    const mini = veh.querySelector('.veh-mini');
+    const arriba = veh.querySelector('.veh-top')?.getBoundingClientRect().bottom ?? 0;
+    const chico = scrollY > 4 && arriba <= (mini?.offsetHeight || 0) + 1;
+    veh.classList.toggle('compacto', chico);
+    if (mini) mini.inert = !chico;
+  }
 }
 addEventListener('scroll', sombraBarra, { passive: true });
 
@@ -193,12 +239,7 @@ function pintarLateral(visible) {
   if (!visible) return;
   if (!lateral) {
     const item = (r, ic, texto) =>
-      h(
-        'button',
-        { class: 'lat-item', type: 'button', 'data-ruta': r, onclick: () => rutaActual !== r && go(r) },
-        icon(ic),
-        texto,
-      );
+      h('button', { class: 'lat-item', type: 'button', 'data-ruta': r, onclick: () => irA(r) }, icon(ic), texto);
     lateral = h(
       'aside',
       { class: 'lateral', 'aria-label': 'Menú' },
@@ -206,9 +247,9 @@ function pintarLateral(visible) {
       h(
         'nav',
         { class: 'lat-nav' },
-        item('/', 'home', 'Vehículos'),
-        item('/nuevo', 'add', 'Crear diagnóstico'),
-        item('/ajustes', 'tune', 'Ajustes del taller'),
+        item('/', 'auto', 'Vehículos'),
+        item('/nuevo', 'add', 'Nuevo diagnóstico'),
+        item('/ajustes', 'taller', 'Taller'),
       ),
       h(
         'div',
@@ -220,11 +261,45 @@ function pintarLateral(visible) {
     app.before(lateral);
   }
   fill(lateral.querySelector('.lat-nombre'), S.db.taller?.nombre || '');
-  const seccion = /^\/(nuevo|diag\/)/.test(rutaActual) ? '/nuevo' : rutaActual === '/ajustes' ? '/ajustes' : '/';
-  for (const b of lateral.querySelectorAll('.lat-item')) {
+  marcarSeccion(lateral.querySelectorAll('.lat-item'));
+}
+
+function marcarSeccion(botones) {
+  const seccion = seccionDe(rutaActual);
+  for (const b of botones) {
     if (b.dataset.ruta === seccion) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
+}
+
+// ---------- Menú de abajo (celular): siempre las mismas tres opciones
+
+let menuApp = null;
+function pintarMenu(visible) {
+  document.body.classList.toggle('con-menu-app', visible);
+  if (!visible) {
+    if (menuApp) menuApp.hidden = true;
+    return;
+  }
+  if (!menuApp) {
+    const item = (r, ic, texto, cls = '') =>
+      h(
+        'button',
+        { class: cls, type: 'button', 'data-ruta': r, onclick: () => irA(r) },
+        h('span', { class: 'ic' }, icon(ic)),
+        h('span', null, texto),
+      );
+    menuApp = h(
+      'nav',
+      { class: 'menu-app', 'aria-label': 'Menú principal' },
+      item('/', 'auto', 'Vehículos'),
+      item('/nuevo', 'add', 'Nuevo diagnóstico', 'centro'),
+      item('/ajustes', 'taller', 'Taller'),
+    );
+    document.body.append(menuApp);
+  }
+  menuApp.hidden = false;
+  marcarSeccion(menuApp.querySelectorAll('button'));
 }
 
 // ---------- Piezas comunes
@@ -236,8 +311,6 @@ const backBtn = (fallback) => iconBtn('back', 'Volver', () => volver(fallback));
 // Ocupa el lugar del botón que falta, así el título queda al centro.
 const hueco = () => h('span', { class: 'icon-btn hueco', 'aria-hidden': 'true' });
 const barTitulo = (t) => h('div', { class: 'bar-title' }, t);
-const cta = (label, onclick) =>
-  h('div', { class: 'bottombar cta' }, h('button', { class: 'btn btn-primary', type: 'button', onclick }, icon('add'), label));
 const titulo = (t) => h('h2', { class: 'label' }, t);
 
 function sacudir(el) {
@@ -317,7 +390,8 @@ function filaAuto(a, c, cuando, onclick, cls = '') {
   const luz = S.semaforo(a.id);
   const principal = S.nombreAuto(a) || c?.nombre;
   const sub = principal ? [S.nombreAuto(a) ? c?.nombre : null, cuando].filter(Boolean).join(' · ') : '';
-  const queda = S.suma(S.pendientesAuto(a.id).map((x) => x.it));
+  // Solo suma lo presupuestado hace poco: lo viejo se vuelve a presupuestar.
+  const queda = S.suma(S.pendientesAuto(a.id).filter((x) => S.vigente(x.diag)).map((x) => x.it));
   return h(
     'button',
     { class: `auto ${cls}`, type: 'button', 'data-estado': luz?.color, onclick: onclick || (() => go('/auto/' + a.id)) },
@@ -707,76 +781,6 @@ function listoEnSafari(codigo) {
   );
 }
 
-// ---------- Código de recuperación (por si pierden el único dispositivo)
-
-function recuperacionGuardada() {
-  if (!S.db.taller) return;
-  S.db.taller.recuperacionGuardada = Date.now();
-  S.save();
-}
-
-// Se lo mandan a sí mismos por WhatsApp: el link recupera todo con un toque.
-async function mandarRecuperacion(codigo) {
-  const link = `${location.origin}${location.pathname}#/vincular/${codigo}`;
-  const text = `Código para recuperar ${S.db.taller?.nombre || 'el taller'} en Gianre: ${fmtCodigo(codigo)}\nSi perdés el celular, abrí este link y recuperás todo:\n${link}`;
-  if (navigator.share) {
-    try {
-      await navigator.share({ text });
-      recuperacionGuardada();
-      return snack('Guardado. Si perdés el celular, abrí ese link.');
-    } catch (e) {
-      if (e.name === 'AbortError') return;
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(text);
-    recuperacionGuardada();
-    snack('Copiado. Pegalo en tu chat de WhatsApp.');
-  } catch {
-    snack('No se pudo copiar. Anotá el código.');
-  }
-}
-
-function verRecuperacion() {
-  const cuerpo = h('div', { class: 'vincular' }, h('p', { class: 'hint' }, 'Buscando tu código…'));
-  const pintar = (codigo) =>
-    fill(
-      cuerpo,
-      h('div', { class: 'codigo-grande' }, fmtCodigo(codigo)),
-      h(
-        'button',
-        { class: 'btn btn-wa block', type: 'button', onclick: () => mandarRecuperacion(codigo) },
-        icon('wa'),
-        'Enviarme el código por WhatsApp',
-      ),
-      h(
-        'button',
-        {
-          class: 'btn-text',
-          type: 'button',
-          onclick: () =>
-            Sync.pedirRecuperacion(true)
-              .then((nuevo) => {
-                if (S.db.taller) {
-                  delete S.db.taller.recuperacionGuardada;
-                  S.save();
-                }
-                pintar(nuevo);
-                snack('Código nuevo generado. El anterior ya no sirve.');
-              })
-              .catch(() => snack('Necesitás internet para cambiarlo')),
-        },
-        'Generar código nuevo',
-      ),
-    );
-  hoja('Código de recuperación', [cuerpo, h('button', { class: 'btn btn-ghost block', type: 'submit' }, 'Cerrar')], {
-    onSubmit: () => cerrarCapa(),
-  });
-  Sync.pedirRecuperacion()
-    .then(pintar)
-    .catch(() => fill(cuerpo, h('p', { class: 'hint' }, 'Necesitás internet para ver el código. Probá cuando haya señal.')));
-}
-
 // Recordatorio en el inicio hasta que lo guarden (con "Ahora no" vuelve en una semana).
 const KEY_RECORDAR = 'gianre:recordar-email';
 function avisoCuenta() {
@@ -876,52 +880,42 @@ function avisoAvisos() {
   return el;
 }
 
-// Fila de Ajustes: activar, ver que están activos o por qué no se puede.
+// Fila del Taller: Notificaciones, con un solo botón para activar o desactivar.
 function filaAvisos() {
-  const card = h('div', { class: 'card' });
-  const fila = (sub, accion) =>
+  const card = h('div', { class: 'card fila-avisos' });
+  const fila = (accion) =>
     h(
       'div',
       { class: 'row' },
       h('span', { class: 'avatar mas' }, icon('campana')),
-      h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, 'Pendientes cada mañana'), h('span', { class: 'row-sub' }, sub)),
+      h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, 'Notificaciones')),
       accion,
     );
+  const boton = (texto, onclick, cls = 'btn btn-gris btn-sm') => h('button', { class: cls, type: 'button', onclick }, texto);
   const pintar = async () => {
     const e = await Sync.estadoAvisos();
     if (e === 'imposible') {
+      // En el iPhone llegan solo con la app instalada; otros navegadores no los reciben.
       const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) && !instalada();
-      return fill(
-        card,
-        fila(
-          iphone ? 'Instalá la app para recibirlos' : 'Este navegador no recibe avisos',
-          iphone ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: instalar }, 'Instalar') : null,
-        ),
-      );
+      card.hidden = !iphone;
+      return iphone && fill(card, fila(boton('Activar', instalar, 'btn btn-primary btn-sm')));
     }
-    if (e === 'bloqueados') return fill(card, fila('Bloqueados en los ajustes del celular', null));
+    card.hidden = false;
+    if (e === 'bloqueados')
+      return fill(card, fila(boton('Activar', () => snack('Están bloqueadas en los ajustes del celular'), 'btn btn-primary btn-sm')));
     if (e === 'activos')
       return fill(
         card,
         fila(
-          'Activados · 8:30, de lunes a sábado',
-          h(
-            'button',
-            {
-              class: 'btn-text',
-              type: 'button',
-              onclick: async () => {
-                await Sync.desactivarAvisos();
-                snack('Avisos desactivados');
-                pintar();
-              },
-            },
-            'Desactivar',
-          ),
+          boton('Desactivar', async () => {
+            await Sync.desactivarAvisos();
+            snack('Notificaciones desactivadas');
+            pintar();
+          }),
         ),
       );
-    const activar = h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => activarAvisosUI(activar) }, 'Activar');
-    fill(card, fila('8:30, de lunes a sábado', activar));
+    const activar = boton('Activar', () => activarAvisosUI(activar), 'btn btn-primary btn-sm');
+    fill(card, fila(activar));
   };
   pintar();
   return card;
@@ -1051,16 +1045,20 @@ function inicio() {
 
   dibujar();
 
-  const nuevoDiag = () => go('/nuevo');
+  const nuevoDiag = () => irA('/nuevo');
   return h(
     'div',
     { class: 'screen inicio' },
     h(
       'header',
       { class: 'home-head' },
-      h('div', { class: 'home-taller' }, h('b', null, t.nombre), estadoNube()),
+      h(
+        'div',
+        { class: 'home-taller' },
+        h('img', { class: 'marca-logo', src: 'logo-gianre.svg', alt: t.nombre || 'Gianre hnos', width: '124', height: '27' }),
+        estadoNube(),
+      ),
       botonInstalar(),
-      iconBtn('tune', 'Ajustes del taller', () => go('/ajustes')),
     ),
     h('div', { class: 'home-saludo' }, h('h1', null, 'Vehículos'), resumen ? h('p', null, resumen) : null),
     h(
@@ -1086,11 +1084,10 @@ function inicio() {
             }),
           )
         : null,
-      h('button', { class: 'btn btn-primary solo-compu', type: 'button', onclick: nuevoDiag }, icon('add'), 'Crear diagnóstico'),
+      h('button', { class: 'btn btn-primary solo-compu', type: 'button', onclick: nuevoDiag }, icon('add'), 'Nuevo diagnóstico'),
     ),
     avisoCuenta() || avisoAvisos(),
     lista,
-    cta('Crear diagnóstico', nuevoDiag),
   );
 }
 
@@ -1189,8 +1186,7 @@ function nuevo() {
   function pasoBuscar() {
     fill(
       pantalla,
-      bar(iconBtn('close', 'Cerrar', () => volver('/')), barTitulo('Crear diagnóstico'), hueco()),
-      h('div', { class: 'nuevo-titulo' }, h('h1', null, 'Seleccionar vehículo')),
+      h('div', { class: 'nuevo-titulo tab-titulo' }, h('h1', null, 'Seleccionar vehículo')),
       h('label', { class: 'buscar-grande' }, icon('search'), campo),
       h('div', { class: 'lista-nuevo' }, resultados),
     );
@@ -1237,7 +1233,7 @@ function nuevo() {
           pasoBuscar();
           campo.focus({ preventScroll: true });
         }),
-        barTitulo('Crear diagnóstico'),
+        barTitulo('Nuevo diagnóstico'),
         hueco(),
       ),
       h(
@@ -1342,7 +1338,6 @@ function editorPartes(d, a) {
     d.items.push(it);
     guardar();
     lista.append(filaItem(it, true));
-    mostrarBanner();
     // Si vuelve una falla que ya tenía precio, se muestran los precios.
     if (precio) activarPrecios();
     sumar();
@@ -1452,7 +1447,6 @@ function editorPartes(d, a) {
     d.items.splice(i, 1);
     guardar();
     filas.get(it.id)?.remove();
-    mostrarBanner();
     sumar();
     if (conDeshacer && it.texto.trim()) {
       snack(`Falla quitada: “${it.texto.trim()}”`, 'Deshacer', () => {
@@ -1462,7 +1456,6 @@ function editorPartes(d, a) {
         // Si la pantalla se redibujó mientras tanto, se vuelve a dibujar con la falla.
         if (!lista.isConnected) return refrescar();
         for (const x of d.items) if (filas.get(x.id)) lista.append(filas.get(x.id));
-        mostrarBanner();
         sumar();
       });
     }
@@ -1470,41 +1463,6 @@ function editorPartes(d, a) {
 
   for (const it of S.porSemaforo(d.items)) lista.append(filaItem(it));
 
-  // Lo que quedó pendiente de visitas anteriores, a un toque.
-  const bannerBox = h('div');
-  function mostrarBanner() {
-    const faltan = S.pendientesAuto(a.id)
-      .filter((x) => x.diag.id !== d.id && x.diag.fecha < d.fecha)
-      .map((x) => x.it)
-      .filter((p) => !d.items.some((i) => S.fold(i.texto) === S.fold(p.texto)));
-    fill(
-      bannerBox,
-      faltan.length && !d.enviado
-        ? h(
-            'div',
-            { class: 'banner' },
-            h(
-              'div',
-              { class: 'banner-text' },
-              h('b', null, faltan.length === 1 ? '1 pendiente de visitas anteriores' : `${faltan.length} pendientes de visitas anteriores`),
-              h('span', null, faltan.map((i) => i.texto.trim()).join(', ')),
-            ),
-            h(
-              'button',
-              {
-                class: 'btn btn-sm',
-                type: 'button',
-                onclick: () => {
-                  for (const p of faltan) agregar(p.texto.trim(), p.estado, p.precio || null);
-                },
-              },
-              'Sumar',
-            ),
-          )
-        : null,
-    );
-  }
-  mostrarBanner();
 
   // Kilometraje y nota: solo si los quieren, escondidos detrás de un "+".
   const km = h('input', {
@@ -1563,7 +1521,7 @@ function editorPartes(d, a) {
       const deshacer = S.borrarDiag(d.id);
       S.save();
       salir = null;
-      go(`/auto/${a.id}/historial`, { replace: true });
+      go(`/auto/${a.id}/resumen`, { replace: true });
       if (tenia)
         snack('Diagnóstico eliminado', 'Deshacer', () => {
           deshacer();
@@ -1714,7 +1672,6 @@ function editorPartes(d, a) {
     h(
       'div',
       { class: 'editor-main' },
-      bannerBox,
       h(
         'section',
         { class: 'lista-fallas', 'aria-label': 'Fallas' },
@@ -1897,59 +1854,76 @@ function vehiculo(id, tab, diagId) {
   if (!a) return null;
   const c = S.getCliente(a.clienteId);
   const pend = S.pendientesAuto(a.id);
-  const diags = S.diagsDe(a.id);
-  const borrador = diags[0] && !diags[0].enviado && !S.vacio(diags[0]);
-  // Sin sección elegida: el borrador si hay uno, si no lo que falta hacer, si no el historial.
-  tab ||= borrador ? 'diagnostico' : pend.length ? 'reparacion' : diags.some((d) => !S.vacio(d)) ? 'historial' : 'diagnostico';
+  // Al entrar a un vehículo se ve su resumen: lo pendiente y el historial.
+  tab = !tab || tab === 'historial' ? 'resumen' : tab;
   const partes =
-    tab === 'diagnostico' ? seccionDiagnostico(a, diagId) : tab === 'reparacion' ? seccionReparacion(a, pend) : seccionHistorial(a);
+    tab === 'diagnostico' ? seccionDiagnostico(a, diagId) : tab === 'reparacion' ? seccionReparacion(a, pend) : seccionResumen(a, pend);
   if (!partes) return null;
   return h(
     'div',
     { class: `screen vehiculo tab-${tab} ${partes.clase || ''}` },
-    cabeceraVehiculo(a, c, tab !== 'diagnostico'),
-    menuVehiculo(a, tab, pend.length),
+    cabeceraVehiculo(a, c),
+    pestanasVehiculo(a, tab, pend.length),
     partes.cuerpo,
     partes.abajo ? h('div', { class: 'bottombar' }, partes.abajo) : null,
   );
 }
 
-function cabeceraVehiculo(a, c, chica) {
+// Arriba de todo: el encabezado grande. Al bajar se va y aparece una barra chica, sin transparencia.
+function cabeceraVehiculo(a, c) {
   const nombre = S.nombreAuto(a);
   const km = S.ultimoKm(a.id);
   const wa = S.waNumber(c?.telefono);
+  const botonWa = () =>
+    h(
+      'a',
+      {
+        class: 'btn-circulo chico wa',
+        href: `https://wa.me/${wa}`,
+        target: '_blank',
+        rel: 'noopener',
+        'aria-label': 'Abrir chat de WhatsApp con el cliente',
+        title: 'Abrir chat de WhatsApp',
+      },
+      icon('wa'),
+    );
   // Lo que falta, a un toque: abre la hoja con ese dato listo para escribir.
   const faltan = [
     !wa && ['wa', 'Agregar WhatsApp', 'wa'],
     !a.patente && ['add', 'Patente', 'patente'],
     !a.anio && ['add', 'Año', 'anio'],
   ].filter(Boolean);
-  if (chica) {
-    return bar(
-      iconBtn('back', 'Volver a vehículos', () => volver('/')),
+  const mini = h(
+    'div',
+    { class: 'veh-mini' },
+    iconBtn('back', 'Volver a vehículos', () => volver('/')),
+    h(
+      'button',
+      { class: 'bar-veh', type: 'button', 'aria-label': 'Datos del vehículo y del cliente', onclick: () => editarDatos(a) },
+      identidad(a, c, 'xs'),
       h(
-        'button',
-        { class: 'bar-veh', type: 'button', 'aria-label': 'Datos del vehículo y del cliente', onclick: () => editarDatos(a) },
-        identidad(a, c, 'xs'),
-        h(
-          'span',
-          { class: 'bar-veh-texto' },
-          h('b', null, nombre || c?.nombre || 'Vehículo'),
-          h('small', null, [nombre ? c?.nombre : null, km ? `${S.fmtKm(km)} km` : null].filter(Boolean).join(' · ')),
-        ),
+        'span',
+        { class: 'bar-veh-texto' },
+        h('b', null, nombre || c?.nombre || 'Vehículo'),
+        h('small', null, [nombre ? c?.nombre : null, km ? `${S.fmtKm(km)} km` : null].filter(Boolean).join(' · ')),
       ),
-      iconBtn('edit', 'Datos del vehículo y del cliente', () => editarDatos(a)),
-    );
-  }
-  return [
-    bar(
-      iconBtn('back', 'Volver a vehículos', () => volver('/')),
-      h('div', { class: 'bar-centro' }, identidad(a, c, 'sm')),
-      iconBtn('edit', 'Datos del vehículo y del cliente', () => editarDatos(a)),
     ),
+    wa ? botonWa() : null,
+  );
+  mini.inert = true;
+  return [
+    mini,
     h(
       'div',
-      { class: 'veh-datos' },
+      { class: 'veh-top' },
+      bar(
+        iconBtn('back', 'Volver a vehículos', () => volver('/')),
+        h('div', { class: 'bar-centro' }, identidad(a, c, 'sm')),
+        iconBtn('edit', 'Datos del vehículo y del cliente', () => editarDatos(a)),
+      ),
+      h(
+        'div',
+        { class: 'veh-datos' },
       h(
         'div',
         { class: 'veh-texto' },
@@ -1980,27 +1954,15 @@ function cabeceraVehiculo(a, c, chica) {
             )
           : null,
       ),
-      wa
-        ? h(
-            'a',
-            {
-              class: 'btn-circulo chico wa',
-              href: `https://wa.me/${wa}`,
-              target: '_blank',
-              rel: 'noopener',
-              'aria-label': 'Abrir chat de WhatsApp con el cliente',
-              title: 'Abrir chat de WhatsApp',
-            },
-            icon('wa'),
-          )
-        : null,
+      wa ? botonWa() : null,
+      ),
     ),
   ];
 }
 
-// El menú de abajo: siempre las mismas tres secciones.
-function menuVehiculo(a, tab, pendientes) {
-  const item = (k, ic, label) =>
+// Las tres secciones del vehículo: pestañas arriba, pegadas al bajar.
+function pestanasVehiculo(a, tab, pendientes) {
+  const item = (k, label) =>
     h(
       'button',
       {
@@ -2008,22 +1970,15 @@ function menuVehiculo(a, tab, pendientes) {
         'aria-current': tab === k ? 'page' : null,
         onclick: () => tab !== k && go(`/auto/${a.id}/${k}`, { replace: true }),
       },
-      h(
-        'span',
-        { class: 'ic' },
-        icon(ic),
-        k === 'reparacion' && pendientes
-          ? h('span', { class: 'badge', 'aria-label': pendientes === 1 ? '1 pendiente' : `${pendientes} pendientes` }, pendientes)
-          : null,
-      ),
       label,
+      k === 'reparacion' && pendientes
+        ? h('span', { class: 'badge', 'aria-label': pendientes === 1 ? '1 pendiente' : `${pendientes} pendientes` }, pendientes)
+        : null,
     );
   return h(
     'nav',
-    { class: 'menu-veh', 'aria-label': 'Secciones del vehículo' },
-    item('diagnostico', 'clipboard', 'Diagnóstico'),
-    item('reparacion', 'wrench', 'Reparación'),
-    item('historial', 'history', 'Historial'),
+    { class: 'veh-tabs', 'aria-label': 'Secciones del vehículo' },
+    h('div', { class: 'segmentos' }, item('resumen', 'Resumen'), item('diagnostico', 'Diagnóstico'), item('reparacion', 'Reparación')),
   );
 }
 
@@ -2059,6 +2014,68 @@ function origen(diag, ultimo) {
   return diag === ultimo ? `del ${S.fmtFecha(diag.fecha)}` : `desde el ${S.fmtFecha(diag.fecha)}`;
 }
 
+// Lo presupuestado hace poco lleva su precio. Lo viejo, solo de qué diagnóstico viene:
+// ese precio ya no vale y se vuelve a presupuestar.
+const detallePendiente = (it, diag, ultimo) =>
+  (S.vigente(diag)
+    ? [it.precio ? S.fmtPrecio(it.precio) : null, origen(diag, ultimo)]
+    : [`diagnóstico del ${S.fmtFecha(diag.fecha, true)}`]
+  )
+    .filter(Boolean)
+    .map((t) => ` · ${t}`)
+    .join('');
+
+// La pantalla de inicio del vehículo: lo que falta hacer y, abajo, todo su historial.
+function seccionResumen(a, pend) {
+  const ultimo = S.diagsDe(a.id).find((d) => !S.vacio(d));
+  const viejos = pend.filter((x) => !S.vigente(x.diag));
+  // Lo viejo vuelve a un diagnóstico (el de hoy si todavía no se mandó) para ponerle precio de nuevo.
+  const represupuestar = () => {
+    const actual = S.diagsDe(a.id)[0];
+    const d = actual && !actual.enviado && S.isoLocal(actual.fecha) === S.isoLocal(Date.now()) ? actual : S.nuevoDiag(a.id);
+    for (const { it } of viejos) {
+      if (d.items.some((i) => S.fold(i.texto) === S.fold(it.texto))) continue;
+      d.items.push({ id: S.uid(), texto: it.texto.trim(), estado: it.estado, precio: null, resultado: null, resultadoFecha: null });
+    }
+    S.save();
+    go(`/auto/${a.id}/diagnostico/${d.id}`, { replace: true });
+  };
+  const historial = seccionHistorial(a).cuerpo;
+  return {
+    cuerpo: [
+      h(
+        'div',
+        { class: 'sec resumen' },
+        h('div', { class: 'sec-head' }, h('h2', null, 'Trabajos pendientes'), pend.length ? h('small', null, String(pend.length)) : null),
+        pend.length
+          ? pend.map(({ it, diag }) =>
+              h(
+                'div',
+                { class: 'pend', 'data-estado': it.estado },
+                h('i', { class: 'dot' }),
+                h(
+                  'div',
+                  { class: 'pend-texto' },
+                  h('b', null, it.texto.trim()),
+                  h('small', null, h('em', null, S.ESTADO_LABEL[it.estado]), detallePendiente(it, diag, ultimo)),
+                ),
+              ),
+            )
+          : h('p', { class: 'vacio-sec' }, 'No hay trabajos pendientes.'),
+        viejos.length
+          ? h(
+              'button',
+              { class: 'btn btn-gris block', type: 'button', onclick: represupuestar },
+              icon('add'),
+              viejos.length === pend.length ? 'Presupuestar de nuevo' : `Presupuestar de nuevo lo anterior (${viejos.length})`,
+            )
+          : null,
+      ),
+      historial,
+    ],
+  };
+}
+
 const cuandoHecho = (it) =>
   [S.isoLocal(it.resultadoFecha || 0) === S.isoLocal(Date.now()) ? 'Hoy' : S.fmtFecha(it.resultadoFecha), it.resultadoKm ? `${S.fmtKm(it.resultadoKm)} km` : null]
     .filter(Boolean)
@@ -2067,7 +2084,7 @@ const cuandoHecho = (it) =>
 function seccionReparacion(a, pend) {
   const ultimo = S.diagsDe(a.id).find((d) => !S.vacio(d));
   const recientes = S.hechosRecientes(a.id);
-  const falta = S.suma(pend.map((x) => x.it));
+  const falta = S.suma(pend.filter((x) => S.vigente(x.diag)).map((x) => x.it));
   const cobrado = S.suma(recientes.map((x) => x.it));
   const deshacer = (it) => {
     it.resultado = null;
@@ -2079,7 +2096,6 @@ function seccionReparacion(a, pend) {
   const cuerpo = h(
     'div',
     { class: 'sec' },
-    h('h1', { class: 'sec-titulo' }, 'Reparación'),
     h(
       'div',
       { class: 'sec-head' },
@@ -2097,12 +2113,7 @@ function seccionReparacion(a, pend) {
                 'div',
                 { class: 'pend-texto' },
                 h('b', null, it.texto.trim()),
-                h(
-                  'small',
-                  null,
-                  h('em', null, S.ESTADO_LABEL[it.estado]),
-                  [it.precio ? S.fmtPrecio(it.precio) : null, origen(diag, ultimo)].filter(Boolean).map((t) => ` · ${t}`).join(''),
-                ),
+                h('small', null, h('em', null, S.ESTADO_LABEL[it.estado]), detallePendiente(it, diag, ultimo)),
               ),
               h('button', { class: 'btn-hecho', type: 'button', onclick: () => marcarHecho(a, it, diag, ultimo) }, icon('check'), 'Hecho'),
             ),
@@ -2287,7 +2298,7 @@ function seccionHistorial(a) {
       h(
         'div',
         { class: 'sec-head' },
-        h('h1', { class: 'sec-titulo' }, 'Historial clínico'),
+        h('h2', null, 'Historial clínico'),
         grupos.length
           ? h(
               'small',
@@ -2373,7 +2384,8 @@ function datosResumen(a) {
   const hechos = S.hechosRecientes(a.id);
   if (!hechos.length) return null;
   // Lo pendiente va como pendiente, aunque antes se haya marcado "para después" o "no quiso".
-  const pend = S.pendientesAuto(a.id).map((x) => ({ ...x.it, resultado: null }));
+  // Lo presupuestado hace mucho va sin precio: se vuelve a presupuestar.
+  const pend = S.pendientesAuto(a.id).map((x) => ({ ...x.it, resultado: null, precio: S.vigente(x.diag) ? x.it.precio : null }));
   const items = [...hechos.map((x) => x.it), ...pend];
   const fecha = Math.max(...hechos.map((x) => x.it.resultadoFecha || 0));
   const km = Math.max(0, ...hechos.map((x) => x.it.resultadoKm || 0)) || S.ultimoKm(a.id);
@@ -2663,12 +2675,6 @@ function elegirLogo(luego) {
   inp.click();
 }
 
-function exportar() {
-  const file = new File([S.snapshot()], `copia-taller-${S.isoLocal(Date.now())}.json`, { type: 'application/json' });
-  if (navigator.canShare?.({ files: [file] })) navigator.share({ files: [file] }).catch(() => {});
-  else descargar(file);
-}
-
 function ajustes() {
   const t = S.db.taller;
   const set = (k) => (e) => {
@@ -2692,8 +2698,8 @@ function ajustes() {
 
   return h(
     'div',
-    { class: 'screen angosta' },
-    bar(backBtn('/'), barTitulo('Ajustes del taller'), hueco()),
+    { class: 'screen angosta taller' },
+    h('div', { class: 'tab-titulo' }, h('h1', null, 'Taller')),
     titulo('Datos del taller'),
     h(
       'div',
@@ -2731,7 +2737,6 @@ function ajustes() {
       ),
     ),
     h('div', { class: 'fields pad' }, field('Nombre del taller', nombre), field('WhatsApp del taller', tel), field('Dirección', dir)),
-    titulo('Avisos'),
     filaAvisos(),
     titulo('Cuenta'),
     h(
@@ -2751,12 +2756,6 @@ function ajustes() {
             h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, 'Ingresar con email')),
             h('span', { class: 'go' }, icon('chevron')),
           ),
-    ),
-    titulo('Usar en otros dispositivos'),
-    estadoNube('pad'),
-    h(
-      'div',
-      { class: 'card' },
       h(
         'button',
         { class: 'row', type: 'button', onclick: vincularOtro },
@@ -2764,31 +2763,6 @@ function ajustes() {
         h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, 'Conectar otro dispositivo')),
         h('span', { class: 'go' }, icon('chevron')),
       ),
-      h(
-        'button',
-        { class: 'row', type: 'button', onclick: tengoCodigo },
-        h('span', { class: 'avatar mas' }, icon('teclado')),
-        h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, 'Ingresar código de conexión')),
-        h('span', { class: 'go' }, icon('chevron')),
-      ),
-      h(
-        'button',
-        { class: 'row', type: 'button', onclick: verRecuperacion },
-        h('span', { class: 'avatar mas' }, icon('llave')),
-        h(
-          'span',
-          { class: 'row-main' },
-          h('span', { class: 'row-title' }, 'Código de recuperación'),
-          S.db.taller?.recuperacionGuardada ? null : h('span', { class: 'row-sub' }, 'Todavía no lo guardaste'),
-        ),
-        h('span', { class: 'go' }, icon('chevron')),
-      ),
-    ),
-    titulo('Copia de seguridad'),
-    h(
-      'div',
-      { class: 'acciones pad' },
-      h('button', { class: 'btn btn-ghost', type: 'button', onclick: exportar }, icon('download'), 'Descargar copia de los datos'),
     ),
   );
 }
@@ -2815,6 +2789,8 @@ render();
       app.classList.add('arranque');
       setTimeout(() => {
         splash?.remove();
+        // Ya entró: que no repita la aparición al sacar el modo arranque.
+        app.querySelector('.screen')?.classList.add('quieta');
         app.classList.remove('arranque');
         arrancando = false;
       }, 900);
@@ -2838,6 +2814,15 @@ if (mail?.token) {
 // Si llega algo del otro dispositivo, se ve al toque (salvo que estén escribiendo).
 let refrescoPendiente = false;
 const escribiendo = () => document.activeElement?.matches?.('input, textarea');
+
+// Con el teclado abierto, el menú de abajo se esconde: no ocupa lugar arriba del teclado.
+const marcarTeclado = () =>
+  document.body.classList.toggle(
+    'teclado',
+    esCelular() && !!document.activeElement?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea'),
+  );
+document.addEventListener('focusin', marcarTeclado);
+document.addEventListener('focusout', () => setTimeout(marcarTeclado, 0));
 Sync.iniciar(() => {
   cargarLogo();
   if (capa || escribiendo()) refrescoPendiente = true;

@@ -547,6 +547,11 @@ export const pendientesAuto = (autoId) =>
     .filter((x) => !hecho(x.it))
     .sort((x, y) => PRIORIDAD[x.it.estado] - PRIORIDAD[y.it.estado] || y.diag.fecha - x.diag.fecha);
 
+// Un presupuesto vale un tiempo. Pasado ese plazo, lo pendiente se muestra sin precio
+// (la falla y la fecha del diagnóstico) y se vuelve a presupuestar.
+export const VIGENCIA_DIAS = 30;
+export const vigente = (diag) => Date.now() - (diag?.fecha || 0) <= VIGENCIA_DIAS * 864e5;
+
 // Todo lo que se arregló, con su fecha: lo más nuevo primero.
 export const hechosAuto = (autoId) =>
   diagsDe(autoId)
