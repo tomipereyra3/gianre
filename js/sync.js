@@ -196,6 +196,23 @@ export async function entrarConSesion(token, email = emailDelToken(token)) {
   await usarClave(clave, null);
 }
 
+// TEMPORAL (para probar): entrar solo con el email, sin código.
+// Las cuentas que ya entraron con el código del mail lo siguen pidiendo (error con requiereCodigo).
+export async function entrarSoloEmail(email, alAceptar) {
+  let clave;
+  try {
+    clave = await rpc('gianre_entrar_solo_email', { p_email: email, p_clave: S.sync.clave || null });
+  } catch (e) {
+    if (e.status === 403) e.requiereCodigo = true;
+    throw e;
+  }
+  alAceptar?.();
+  S.sync.email = email.trim().toLowerCase();
+  S.guardarMeta();
+  if (clave === S.sync.clave) return sincronizar();
+  await usarClave(clave, null);
+}
+
 export async function entrarConEmail(email, codigo, alVerificar) {
   const sesion = await auth('verify', { type: 'email', email, token: codigo });
   alVerificar?.();

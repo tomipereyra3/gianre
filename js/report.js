@@ -20,7 +20,7 @@ const C = {
 // Semáforo sobre fondo oscuro (los mismos colores que la app).
 const PRIO = {
   urgente: { label: 'Urgente', dot: '#FF5C50', bg: 'rgba(255,92,80,0.16)', text: '#FF8A80' },
-  pronto: { label: 'Pronto', dot: '#FFA43B', bg: 'rgba(255,164,59,0.16)', text: '#FFB862' },
+  pronto: { label: 'Pendiente', dot: '#FFA43B', bg: 'rgba(255,164,59,0.16)', text: '#FFB862' },
   bien: { label: 'Buen estado', dot: '#43D17F', bg: 'rgba(67,209,127,0.16)', text: '#6FDC9C' },
 };
 
@@ -509,7 +509,7 @@ function bloqueNota(ctx, { ancho: an, k, nota }) {
       rr(ctx, x, y, an, alto, 12 * k);
       ctx.fillStyle = C.tarjeta;
       ctx.fill();
-      texto(ctx, 'NOTA DEL TALLER', x + pad, y + pad, f(800, 7.5 * k), C.suave, 'left', 1.3 * k);
+      texto(ctx, 'OBSERVACIONES', x + pad, y + pad, f(800, 7.5 * k), C.suave, 'left', 1.3 * k);
       lineas.forEach((l, i) => texto(ctx, l, x + pad, y + pad + 15.5 * k + i * lh, f(500, 11 * k), C.texto));
     },
   };

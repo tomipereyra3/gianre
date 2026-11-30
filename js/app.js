@@ -42,7 +42,8 @@ function refrescarListas() {
 // ---------- Navegación (hash + historial, el botón atrás de Android funciona)
 
 const rutas = [
-  [/^\/$/, inicio],
+  [/^\/$/, hoy],
+  [/^\/vehiculos$/, vehiculos],
   [/^\/nuevo$/, nuevo],
   [/^\/auto\/(\w+)(?:\/(resumen|diagnostico|reparacion|historial))?(?:\/(\w+))?$/, vehiculo],
   [/^\/cliente\/(\w+)$/, fichaCliente],
@@ -75,8 +76,11 @@ function volver(fallback = '/') {
   else go(fallback, { replace: true, nav: 'atras' });
 }
 
-// Las tres opciones del menú son la base: no se apilan una arriba de otra.
-const seccionDe = (r) => (/^\/nuevo/.test(r || '') ? '/nuevo' : r === '/ajustes' ? '/ajustes' : '/');
+// Las opciones del menú son la base: no se apilan una arriba de otra.
+// Un vehículo o un cliente quedan marcados en la opción desde la que se entró.
+const SECCIONES = ['/', '/vehiculos', '/nuevo', '/ajustes'];
+let seccionBase = '/';
+const seccionDe = (r) => (/^\/nuevo/.test(r || '') ? '/nuevo' : SECCIONES.includes(r) ? r : seccionBase);
 let tabPendiente = null;
 function irA(r) {
   if (rutaActual === r) return scrollTo({ top: 0, behavior: 'smooth' });
@@ -107,6 +111,7 @@ function render({ pop = false, mantener = false, nav = pop ? 'atras' : null } = 
   if (!misma) salir?.();
   salir = null;
   rutaActual = ruta();
+  if (rutaActual === '/' || rutaActual === '/vehiculos') seccionBase = rutaActual;
   let el = null;
   const v = rutaActual.match(/^\/vincular\/(\w+)$/);
   if (v) el = vinculando(v[1]);
@@ -247,8 +252,9 @@ function pintarLateral(visible) {
       h(
         'nav',
         { class: 'lat-nav' },
-        item('/', 'auto', 'Vehículos'),
+        item('/', 'hoy', 'Hoy'),
         item('/nuevo', 'add', 'Nuevo diagnóstico'),
+        item('/vehiculos', 'auto', 'Vehículos'),
         item('/ajustes', 'taller', 'Taller'),
       ),
       h(
@@ -265,14 +271,16 @@ function pintarLateral(visible) {
 }
 
 function marcarSeccion(botones) {
-  const seccion = seccionDe(rutaActual);
+  // Taller no está en el menú del celular: queda marcada la opción desde la que se entró.
+  let seccion = seccionDe(rutaActual);
+  if (![...botones].some((b) => b.dataset.ruta === seccion)) seccion = seccionBase;
   for (const b of botones) {
     if (b.dataset.ruta === seccion) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
 }
 
-// ---------- Menú de abajo (celular): siempre las mismas tres opciones
+// ---------- Menú de abajo (celular): Hoy · Nuevo diagnóstico · Vehículos (los ajustes, arriba en Hoy)
 
 let menuApp = null;
 function pintarMenu(visible) {
@@ -292,9 +300,9 @@ function pintarMenu(visible) {
     menuApp = h(
       'nav',
       { class: 'menu-app', 'aria-label': 'Menú principal' },
-      item('/', 'auto', 'Vehículos'),
+      item('/', 'hoy', 'Hoy'),
       item('/nuevo', 'add', 'Nuevo diagnóstico', 'centro'),
-      item('/ajustes', 'taller', 'Taller'),
+      item('/vehiculos', 'auto', 'Vehículos'),
     );
     document.body.append(menuApp);
   }
@@ -371,35 +379,24 @@ function confirmarBorrado({ titulo, texto, boton = 'Eliminar', alConfirmar }) {
 const identidad = (a, c, size = '') =>
   a.patente ? plate(a.patente, size) : h('span', { class: `ident ${size}` }, avatar(c, size));
 
-// Semáforo del auto: Urgente, Pronto o Al día.
-const LUZ = { urgente: 'Urgente', pronto: 'Pronto', bien: 'Al día' };
-function pillSemaforo(luz, cls = '') {
-  const faltan = luz.faltan === 1 ? '1 trabajo pendiente' : `${luz.faltan} trabajos pendientes`;
-  return h(
-    'span',
-    { class: `pill ${cls}`, 'data-estado': luz.color, title: luz.color === 'bien' ? 'Al día' : faltan },
-    h('i', { class: 'dot' }),
-    LUZ[luz.color],
-  );
-}
+// En qué paso está cada vehículo. Si no tiene nada pendiente, no lleva cartel.
+const PASO = { enviar: 'Para enviar', espera: 'Esperando', repara: 'En reparación', pendientes: 'Con pendientes' };
+const pillPaso = (paso, cls = '') =>
+  PASO[paso] ? h('span', { class: `pill ${cls}`, 'data-paso': paso }, h('i', { class: 'dot' }), PASO[paso]) : null;
 
 const mayusculas = (t) => t.trim().replace(/(^|\s)(\p{L})/gu, (_, s, l) => s + l.toUpperCase());
 
-// Tarjeta de un auto: patente, modelo y cliente, semáforo y plata que queda por hacer.
+// Tarjeta de un auto: patente, modelo y cliente, y en qué paso está.
 function filaAuto(a, c, cuando, onclick, cls = '') {
-  const luz = S.semaforo(a.id);
   const principal = S.nombreAuto(a) || c?.nombre;
   const sub = principal ? [S.nombreAuto(a) ? c?.nombre : null, cuando].filter(Boolean).join(' · ') : '';
-  // Solo suma lo presupuestado hace poco: lo viejo se vuelve a presupuestar.
-  const queda = S.suma(S.pendientesAuto(a.id).filter((x) => S.vigente(x.diag)).map((x) => x.it));
   return h(
     'button',
-    { class: `auto ${cls}`, type: 'button', 'data-estado': luz?.color, onclick: onclick || (() => go('/auto/' + a.id)) },
+    { class: `auto ${cls}`, type: 'button', onclick: onclick || (() => go('/auto/' + a.id)) },
     h('span', { class: 'auto-id' }, identidad(a, c)),
     h('span', { class: 'auto-titulo' }, principal || cuando.charAt(0).toUpperCase() + cuando.slice(1)),
     sub ? h('span', { class: 'auto-sub' }, sub) : null,
-    luz ? pillSemaforo(luz) : null,
-    queda ? h('span', { class: 'auto-monto' }, S.fmtPrecio(queda), h('small', null, ' pendiente')) : null,
+    pillPaso(S.pasoAuto(a.id)?.paso),
     h('span', { class: 'auto-go', 'aria-hidden': 'true' }, icon('arrow')),
   );
 }
@@ -518,7 +515,9 @@ function pasosEmail(contenedor, alTerminar) {
       'aria-label': 'Email',
       value: email,
     });
-    const boton = h('button', { class: 'btn btn-primary block', type: 'button' }, 'Recibir código');
+    const boton = h('button', { class: 'btn btn-primary block', type: 'button' }, 'Entrar');
+    // TEMPORAL (para probar): se entra solo con el email. Si la cuenta ya tiene
+    // código (la del taller real), se manda el código como siempre.
     const enviar = async () => {
       const t = campo.value.trim();
       if (!emailValido(t)) {
@@ -526,14 +525,28 @@ function pasosEmail(contenedor, alTerminar) {
         return sacudir(campo);
       }
       boton.disabled = true;
-      fill(boton, 'Enviando…');
+      fill(boton, 'Entrando…');
+      const antes = S.db.taller ? null : [...app.childNodes];
+      try {
+        await Sync.entrarSoloEmail(t, () => antes && app.replaceChildren(esqueletoInicio()));
+        alTerminar();
+        return;
+      } catch (e) {
+        if (antes && !contenedor.isConnected) app.replaceChildren(...antes);
+        if (!e.requiereCodigo) {
+          boton.disabled = false;
+          fill(boton, 'Entrar');
+          return snack(errorEmail(e));
+        }
+      }
+      fill(boton, 'Enviando código…');
       try {
         await Sync.pedirCodigoEmail(t);
         email = t;
         pasoCodigo();
       } catch (e) {
         boton.disabled = false;
-        fill(boton, 'Recibir código');
+        fill(boton, 'Entrar');
         snack(errorEmail(e));
       }
     };
@@ -714,22 +727,8 @@ function esqueletoInicio() {
     'div',
     { class: 'screen inicio cargando', 'aria-busy': 'true' },
     h('p', { class: 'solo-lector', role: 'status' }, 'Cargando vehículos…'),
-    h(
-      'header',
-      { class: 'home-head' },
-      h(
-        'div',
-        { class: 'home-taller' },
-        h('img', { class: 'marca-logo', src: 'logo-gianre.svg', alt: 'Gianre hnos', width: '124', height: '27' }),
-        sk('176px', 12),
-      ),
-    ),
-    h('div', { class: 'home-saludo' }, h('h1', null, 'Vehículos'), sk('214px', 14)),
-    h(
-      'div',
-      { class: 'search' },
-      h('label', null, icon('search'), h('input', { placeholder: 'Buscar patente, cliente o modelo', disabled: true, 'aria-hidden': 'true' })),
-    ),
+    h('header', { class: 'hoy-head' }, h('h1', null, saludo())),
+    h('div', { class: 'home-saludo' }, sk('214px', 14)),
     h(
       'div',
       { class: 'autos', 'aria-hidden': 'true' },
@@ -1011,56 +1010,202 @@ function vincularOtro() {
     );
 }
 
-// ---------- Inicio
-
+// Lo que se escribió en el buscador de Vehículos queda al volver.
 let busqueda = '';
 
-function inicio() {
-  const t = S.db.taller;
-  const autos = S.db.autos;
-  const conteo = { urgente: 0, pronto: 0, bien: 0 };
-  for (const a of autos) {
-    const luz = S.semaforo(a.id);
-    if (luz) conteo[luz.color]++;
-  }
-  const esperan = conteo.urgente + conteo.pronto;
-  const resumen = !autos.length
-    ? null
-    : esperan
-      ? esperan === 1
-        ? '1 vehículo con trabajos pendientes'
-        : `${esperan} vehículos con trabajos pendientes`
-      : 'Todos los vehículos al día';
+// ---------- Hoy: los vehículos que están en el taller, agrupados por paso, cada uno con lo que sigue
 
+const GRUPOS_HOY = [
+  ['enviar', 'Para enviar'],
+  ['espera', 'Esperando respuesta'],
+  ['repara', 'En reparación'],
+];
+
+function saludo() {
+  const hora = new Date().getHours();
+  return hora >= 5 && hora < 12 ? 'Buen día' : hora >= 12 && hora < 20 ? 'Buenas tardes' : 'Buenas noches';
+}
+
+function hoy() {
+  const t = S.db.taller;
+  const enCurso = S.db.autos
+    .map((a) => ({ a, c: S.getCliente(a.clienteId), e: S.pasoAuto(a.id) }))
+    .filter((x) => S.EN_CURSO.includes(x.e?.paso))
+    .sort((x, y) => y.e.d.fecha - x.e.d.fecha);
+
+  const grupos = GRUPOS_HOY.map(([paso, nombre]) => {
+    const autos = enCurso.filter((x) => x.e.paso === paso);
+    if (!autos.length) return null;
+    return h(
+      'section',
+      { class: 'hoy-grupo', 'data-paso': paso, 'aria-label': nombre },
+      h('h2', null, h('i', { class: 'dot' }), nombre, h('small', null, String(autos.length))),
+      autos.map((x) => tarjetaHoy(x)),
+    );
+  }).filter(Boolean);
+
+  return h(
+    'div',
+    { class: 'screen hoy' },
+    h(
+      'header',
+      { class: 'hoy-head' },
+      h('h1', null, t.nombre ? `${saludo()}, ${t.nombre}` : saludo()),
+      iconBtn('tune', 'Ajustes del taller', () => go('/ajustes'), 'solo-celu'),
+    ),
+    botonInstalar() && h('div', { class: 'hoy-instalar' }, botonInstalar()),
+    avisoCuenta() || avisoAvisos(),
+    grupos.length
+      ? h('div', { class: 'hoy-grupos' }, grupos)
+      : h(
+          'div',
+          { class: 'empty hoy-vacio' },
+          h('h3', null, 'No hay trabajos en curso'),
+          h('p', null, 'Cuando hagas un diagnóstico, el vehículo aparece acá hasta que esté todo hecho.'),
+          h('button', { class: 'btn btn-primary', type: 'button', onclick: () => irA('/nuevo') }, icon('add'), 'Nuevo diagnóstico'),
+        ),
+  );
+}
+
+// Cada vehículo con su próximo paso a un toque: enviar, escribir o marcar lo hecho.
+function tarjetaHoy({ a, c, e }) {
+  const { paso, d, hechos, total } = e;
+  const nombre = S.nombreAuto(a);
+  const fallas = d.items.filter((i) => i.texto.trim());
+  const detalle = [
+    nombre ? c?.nombre : null,
+    paso === 'enviar' ? (fallas.length === 1 ? '1 falla' : `${fallas.length} fallas`) : null,
+    paso === 'enviar' && S.suma(fallas) ? S.fmtPrecio(S.suma(fallas)) : null,
+    paso === 'espera' ? `enviado ${S.hace(d.enviado)}` : null,
+    paso === 'repara' ? `${hechos} de ${total} hechos` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const wa = S.waNumber(c?.telefono);
+  let accion = null;
+  if (paso === 'enviar')
+    accion = h(
+      'button',
+      { class: 'hoy-accion llena', type: 'button', onclick: () => enviar(d, esCompu.matches ? formatoPrevia : 'png') },
+      icon('wa'),
+      'Enviar',
+    );
+  else if (paso === 'espera' && wa)
+    accion = h(
+      'a',
+      { class: 'hoy-accion', href: `https://wa.me/${wa}`, target: '_blank', rel: 'noopener', 'aria-label': `Escribirle a ${c?.nombre || 'el cliente'} por WhatsApp` },
+      icon('wa'),
+      'Escribir',
+    );
+  else if (paso === 'repara')
+    accion = h('button', { class: 'hoy-accion', type: 'button', onclick: () => go(`/auto/${a.id}/reparacion`) }, icon('check'), 'Marcar');
+  return h(
+    'div',
+    { class: 'hoy-auto' },
+    h(
+      'button',
+      { class: 'hoy-abrir', type: 'button', onclick: () => go('/auto/' + a.id) },
+      h('span', { class: 'auto-id' }, identidad(a, c)),
+      h(
+        'span',
+        { class: 'hoy-texto' },
+        h('b', null, a.modelo || nombre || c?.nombre || 'Vehículo'),
+        detalle ? h('small', null, detalle) : null,
+        paso === 'repara'
+          ? h('span', { class: 'hoy-barra', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.round((hechos / total) * 100)}%` }))
+          : null,
+      ),
+    ),
+    accion,
+  );
+}
+
+// ---------- Vehículos: todos, con buscador y el paso de cada uno
+
+// Desde el buscador de Vehículos: lo que no existe se crea directo (va a "Completar datos").
+let nuevoCon = null;
+let marcaFiltro = '';
+
+function vehiculos() {
+  const autos = S.db.autos;
   const lista = h('div', { class: 'autos' });
-  const dibujar = () => {
-    if (!autos.length) return lista.replaceChildren(vacioInicio());
-    const res = S.buscarAutos(busqueda, { orden: 'semaforo' });
-    lista.replaceChildren(
-      ...(res.length
-        ? res.map(({ a, c, t }) => filaAuto(a, c, S.hace(t)))
-        : [h('p', { class: 'none' }, `No hay vehículos que coincidan con “${busqueda.trim()}”`)]),
+
+  // Marcas: solo si hay más de una. "Todas" primero, después las más cargadas.
+  const cuenta = new Map();
+  for (const a of autos) {
+    const m = S.marcaDe(a);
+    if (m) cuenta.set(m, (cuenta.get(m) || 0) + 1);
+  }
+  const marcas = [...cuenta].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
+  if (marcaFiltro && !cuenta.has(marcaFiltro)) marcaFiltro = '';
+  const filtro = h('nav', { class: 'marcas', 'aria-label': 'Filtrar por marca', hidden: marcas.length < 2 });
+  const pintarMarcas = () =>
+    fill(
+      filtro,
+      [['', 'Todas', autos.length], ...marcas.map(([m, n]) => [m, m, n])].map(([m, label, n]) =>
+        h(
+          'button',
+          {
+            class: 'marca',
+            type: 'button',
+            'aria-pressed': String(marcaFiltro === m),
+            onclick: () => {
+              marcaFiltro = m;
+              pintarMarcas();
+              dibujar();
+            },
+          },
+          label,
+          h('small', null, String(n)),
+        ),
+      ),
+    );
+
+  const filaCrear = (t) => {
+    const esPatente = S.parecePatente(t);
+    const base = esPatente ? { patente: S.normPatente(t) } : { nombre: mayusculas(t) };
+    return h(
+      'button',
+      {
+        class: 'auto nueva',
+        type: 'button',
+        onclick: () => {
+          nuevoCon = base;
+          irA('/nuevo');
+        },
+      },
+      h('span', { class: 'auto-id' }, esPatente ? plate(base.patente) : h('span', { class: 'avatar persona-nueva' }, icon('personaMas'))),
+      h('span', { class: 'auto-titulo' }, esPatente ? 'Agregar vehículo nuevo' : base.nombre),
+      h('span', { class: 'auto-sub' }, esPatente ? 'Se crea con esta patente' : 'Agregar cliente nuevo'),
+      h('span', { class: 'auto-go', 'aria-hidden': 'true' }, icon('add')),
     );
   };
 
+  const dibujar = () => {
+    if (!autos.length) return lista.replaceChildren(vacioInicio());
+    const t = busqueda.trim();
+    const res = S.buscarAutos(busqueda).filter(({ a }) => !marcaFiltro || S.marcaDe(a) === marcaFiltro);
+    // Una patente completa que no está cargada también se ofrece para crear.
+    const patenteNueva = S.parecePatente(t) && S.normPatente(t).length >= 6 && !S.autoPorPatente(t);
+    const crear = t.length >= 2 && (!res.length || patenteNueva) ? filaCrear(t) : null;
+    lista.replaceChildren(
+      ...(res.length
+        ? [crear, ...res.map(({ a, c, t: ts }) => filaAuto(a, c, S.hace(ts)))]
+        : [
+            h('p', { class: 'none' }, marcaFiltro && !t ? `No hay vehículos ${marcaFiltro}` : `No hay vehículos que coincidan con “${t}”`),
+            crear,
+          ]
+      ).filter(Boolean),
+    );
+  };
+
+  pintarMarcas();
   dibujar();
 
-  const nuevoDiag = () => irA('/nuevo');
   return h(
     'div',
-    { class: 'screen inicio' },
-    h(
-      'header',
-      { class: 'home-head' },
-      h(
-        'div',
-        { class: 'home-taller' },
-        h('img', { class: 'marca-logo', src: 'logo-gianre.svg', alt: t.nombre || 'Gianre hnos', width: '124', height: '27' }),
-        estadoNube(),
-      ),
-      botonInstalar(),
-    ),
-    h('div', { class: 'home-saludo' }, h('h1', null, 'Vehículos'), resumen ? h('p', null, resumen) : null),
+    { class: 'screen inicio vehiculos' },
+    h('div', { class: 'home-saludo' }, h('h1', null, 'Vehículos')),
     h(
       'div',
       { class: 'search' },
@@ -1084,9 +1229,9 @@ function inicio() {
             }),
           )
         : null,
-      h('button', { class: 'btn btn-primary solo-compu', type: 'button', onclick: nuevoDiag }, icon('add'), 'Nuevo diagnóstico'),
+      h('button', { class: 'btn btn-primary solo-compu', type: 'button', onclick: () => irA('/nuevo') }, icon('add'), 'Nuevo diagnóstico'),
     ),
-    avisoCuenta() || avisoAvisos(),
+    filtro,
     lista,
   );
 }
@@ -1140,19 +1285,20 @@ function nuevo() {
     if (exacto) matches.sort((x, y) => (y.a === exacto) - (x.a === exacto));
 
     const puedeCrear = t.length >= 2 && !(esPatente && exacto);
-    // Una patente completa que no existe, o un nombre sin coincidencias: lo nuevo va primero.
-    const nuevoPrimero = puedeCrear && !exacto && (!matches.length || (esPatente && qp.length >= 6));
     const nueva = puedeCrear ? filaNueva(t, esPatente, qp, !!exacto) : null;
 
     const filas = matches.map(({ a, c, t: ts }) =>
       filaAuto(a, c, S.hace(ts), () => empezarCon(a), a === exacto ? 'exacto' : ''),
     );
-    primero = nuevoPrimero || !matches.length ? (puedeCrear ? crear : null) : () => empezarCon(matches[0].a);
+    // Enter: el vehículo exacto si ya está cargado; si no, lo nuevo; si no, la primera coincidencia.
+    primero = exacto ? () => empezarCon(exacto) : puedeCrear ? crear : matches.length ? () => empezarCon(matches[0].a) : null;
 
+    // Primero, agregar lo nuevo. Abajo, lo que ya está cargado.
     fill(
       resultados,
-      !t && matches.length ? titulo('Vehículos recientes') : null,
-      filas.length || nueva ? h('div', { class: 'autos' }, nuevoPrimero ? [nueva, filas] : [filas, nueva]) : null,
+      nueva ? h('div', { class: 'autos' }, nueva) : null,
+      filas.length ? titulo(t ? 'Ya cargados' : 'Vehículos recientes') : null,
+      filas.length ? h('div', { class: 'autos' }, filas) : null,
     );
   }
 
@@ -1200,20 +1346,21 @@ function nuevo() {
     const mod = input({ autocapitalize: 'words', placeholder: 'Ej: Fiat Cronos' });
     const an = input({ inputmode: 'numeric', maxlength: '4' });
     const nom = input({ value: base.nombre, autocapitalize: 'words', placeholder: 'Ej: Martín Gómez', list: 'dl-clientes' });
-    const tel = input({ type: 'tel', inputmode: 'tel', placeholder: 'Ej: 11 2345 6789', enterkeyhint: 'go' });
+    const tel = input({ type: 'tel', inputmode: 'tel', placeholder: 'Ej: 11 2345 6789' });
+    const em = input({ value: '', type: 'email', inputmode: 'email', autocomplete: 'off', autocapitalize: 'off', placeholder: 'Ej: martin@gmail.com', enterkeyhint: 'go' });
     if (pat) sugerirAnio(pat, an);
     else {
       const x = S.anioPorPatente(base.patente);
       if (x) an.placeholder = `≈ ${x}`;
     }
     completarTelefono(nom, tel);
-    const orden = [pat, mod, an, nom, tel].filter(Boolean);
+    const orden = [pat, mod, an, nom, tel, em].filter(Boolean);
     orden.forEach((el, i) => enterPasaA(el, orden[i + 1] || (() => terminar(true))));
 
     function terminar(conDatos) {
       const v = (el) => (conDatos && el ? el.value.trim() : '');
       const p = base.patente || S.normPatente(v(pat));
-      const c = S.clientePara({ nombre: v(nom) || base.nombre || '', telefono: v(tel) });
+      const c = S.clientePara({ nombre: v(nom) || base.nombre || '', telefono: v(tel), email: v(em) });
       let a = p ? S.autoPorPatente(p) : null;
       if (a) {
         if (c) a.clienteId = c.id;
@@ -1266,7 +1413,7 @@ function nuevo() {
           'section',
           { class: 'datos-grupo' },
           h('h2', { class: 'datos-sub' }, 'Cliente'),
-          h('div', { class: 'fields' }, field('Nombre y apellido', nom), field('Número de WhatsApp', tel)),
+          h('div', { class: 'fields' }, field('Nombre y apellido', nom), field('Número de WhatsApp', tel), field('Email', em)),
         ),
       ),
       h(
@@ -1281,20 +1428,34 @@ function nuevo() {
     orden[0].focus({ preventScroll: true });
   }
 
-  pasoBuscar();
-  enfocar = campo;
+  if (nuevoCon) {
+    const base = nuevoCon;
+    nuevoCon = null;
+    q = base.patente ? S.fmtPatente(base.patente) : base.nombre;
+    campo.value = q;
+    pasoDatos(base);
+    enfocar = pantalla.querySelector('.datos-form input');
+  } else {
+    pasoBuscar();
+    enfocar = campo;
+  }
   return pantalla;
 }
 
 // ---------- Diagnóstico: se escribe como un mensaje de WhatsApp, una falla por renglón
 // Vive dentro de la sección "Diagnóstico" del vehículo.
 
+// Un diagnóstico enviado queda cerrado; "Editar" lo abre hasta que se vuelve a enviar o se sale.
+let diagEditable = null;
+
 function editorPartes(d, a) {
+  if (d.enviado && diagEditable !== d.id) return diagnosticoCerrado(d, a);
   refrescarListas();
   salir = () => {
     confirmar();
     if (S.vacio(d)) S.borrarDiag(d.id);
     S.save();
+    diagEditable = null;
   };
   // Se guarda solo con cada cambio; la marca "Guardado" lo hace visible.
   const marcaGuardado = h('span', { class: 'guardado', hidden: true }, icon('check'), 'Guardado');
@@ -1362,7 +1523,7 @@ function editorPartes(d, a) {
       }),
     );
     enterPasaA(txt, () => txt.blur());
-    // La prioridad cambia con un toque: Pronto → Urgente → Buen estado.
+    // La prioridad cambia con un toque: Pendiente → Urgente → Buen estado.
     const chip = h(
       'button',
       {
@@ -1464,7 +1625,7 @@ function editorPartes(d, a) {
   for (const it of S.porSemaforo(d.items)) lista.append(filaItem(it));
 
 
-  // Kilometraje y nota: solo si los quieren, escondidos detrás de un "+".
+  // Kilometraje y observaciones: solo si los quieren, escondidos detrás de un "+".
   const km = h('input', {
     inputmode: 'numeric',
     placeholder: '0',
@@ -1485,8 +1646,8 @@ function editorPartes(d, a) {
     h('textarea', {
       class: 'input nota',
       rows: '2',
-      placeholder: 'Nota para el cliente',
-      'aria-label': 'Nota para el cliente',
+      placeholder: 'Observaciones para el cliente',
+      'aria-label': 'Observaciones para el cliente',
       value: d.nota || '',
       oninput: (e) => {
         d.nota = e.target.value;
@@ -1521,7 +1682,7 @@ function editorPartes(d, a) {
       const deshacer = S.borrarDiag(d.id);
       S.save();
       salir = null;
-      go(`/auto/${a.id}/resumen`, { replace: true });
+      go(`/auto/${a.id}`, { replace: true });
       if (tenia)
         snack('Diagnóstico eliminado', 'Deshacer', () => {
           deshacer();
@@ -1553,7 +1714,7 @@ function editorPartes(d, a) {
       el.hidden = !conPrecios || !t;
     }
   }
-  // La tarjeta de abajo: total, ver cómo queda y enviar.
+  // La tarjeta de abajo: total y enviar.
   function tarjetaEnvio(enCelu) {
     const total = h('div', { class: 'envio-total' });
     totales.push(total);
@@ -1564,13 +1725,6 @@ function editorPartes(d, a) {
       h(
         'div',
         { class: 'envio-botones' },
-        enCelu
-          ? h(
-              'button',
-              { class: 'btn-circulo btn-ojo', type: 'button', 'aria-label': 'Ver cómo lo recibe el cliente', title: 'Ver cómo lo recibe el cliente', onclick: () => verPrevia(d) },
-              icon('eye'),
-            )
-          : null,
         h(
           'button',
           { class: 'btn btn-primary', type: 'button', onclick: () => enviar(d, enCelu ? 'png' : formatoPrevia) },
@@ -1578,6 +1732,7 @@ function editorPartes(d, a) {
           d.enviado ? 'Enviar de nuevo' : conPrecios ? 'Enviar presupuesto' : 'Enviar diagnóstico',
         ),
       ),
+      h('button', { class: 'envio-email', type: 'button', onclick: () => enviarPorEmail(d) }, icon('mail'), 'Enviar por email'),
     );
   }
 
@@ -1620,8 +1775,30 @@ function editorPartes(d, a) {
     guardar();
     cuerpo.classList.add('con-precios');
     btnPrecios.hidden = true;
+    btnSinPrecios.hidden = false;
     sumar();
   }
+  // Borrar todos los precios de una vez (con Deshacer).
+  function quitarPrecios() {
+    const antes = d.items.map((i) => [i, i.precio]);
+    for (const i of d.items) i.precio = null;
+    d.precios = false;
+    S.save();
+    refrescar();
+    snack('Precios quitados', 'Deshacer', () => {
+      if (!S.getDiag(d.id)) return;
+      for (const [i, p] of antes) i.precio = p;
+      d.precios = true;
+      S.save();
+      refrescar();
+    });
+  }
+  const btnSinPrecios = h(
+    'button',
+    { class: 'chip-add quitar', type: 'button', hidden: !conPrecios, onclick: quitarPrecios },
+    icon('close'),
+    'Quitar precios',
+  );
   const btnPrecios = h(
     'button',
     {
@@ -1661,6 +1838,27 @@ function editorPartes(d, a) {
       ),
       h('span', { class: `estado-diag${d.enviado ? ' enviado' : ''}` }, d.enviado ? `Enviado el ${S.fmtFecha(d.enviado)}` : 'Sin enviar'),
     ),
+    d.enviado
+      ? h(
+          'div',
+          { class: 'editando' },
+          h('span', null, icon('edit'), 'Editando'),
+          h(
+            'button',
+            {
+              class: 'btn-text',
+              type: 'button',
+              onclick: () => {
+                confirmar();
+                S.save();
+                diagEditable = null;
+                refrescar();
+              },
+            },
+            'Listo',
+          ),
+        )
+      : null,
     d.enviado || ultimo !== d
       ? h('button', { class: 'btn btn-gris block', type: 'button', onclick: crearNuevo }, icon('add'), 'Crear diagnóstico nuevo')
       : null,
@@ -1678,7 +1876,7 @@ function editorPartes(d, a) {
         lista,
         h('label', { class: 'add' }, h('span', { class: 'plus' }, icon('add')), nuevoItem),
       ),
-      h('div', { class: 'extras' }, btnPrecios, extra('Agregar kilometraje', kmBox, km), extra('Agregar nota', notaBox, nota)),
+      h('div', { class: 'extras' }, btnPrecios, btnSinPrecios, extra('Agregar kilometraje', kmBox, km), extra('Agregar observaciones', notaBox, nota)),
       kmBox,
       notaBox,
       h('div', { class: 'sec-pie' }, h('button', { class: 'btn-text danger', type: 'button', onclick: eliminar }, 'Eliminar este diagnóstico')),
@@ -1694,6 +1892,145 @@ function editorPartes(d, a) {
   const abajo = tarjetaEnvio(true);
   sumar();
   return { cuerpo: [cabeza, cuerpo], abajo, clase: 'editor' };
+}
+
+// Diagnóstico ya enviado: se ve como lo recibió el cliente, cerrado, con "Editar".
+function diagnosticoCerrado(d, a) {
+  salir = () => (diagEditable = null);
+  const esHoy = S.isoLocal(d.fecha) === S.isoLocal(Date.now());
+  const items = S.porSemaforo(d.items.filter((i) => i.texto.trim()));
+  const total = S.suma(items);
+  const crearNuevo = () => {
+    const nd = S.nuevoDiag(a.id);
+    go(`/auto/${a.id}/diagnostico/${nd.id}`, { replace: true });
+  };
+  const cabeza = h(
+    'div',
+    { class: 'sec' },
+    h(
+      'div',
+      { class: 'sec-head' },
+      h(
+        'div',
+        { class: 'sec-tit' },
+        h('h2', null, esHoy ? 'Diagnóstico de hoy' : `Diagnóstico del ${S.fmtFecha(d.fecha)}`),
+        h('small', null, [S.fmtFecha(d.fecha, true), d.km ? `${S.fmtKm(d.km)} km` : null].filter(Boolean).join(' · ')),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'cerrado' },
+      h('span', { class: 'cerrado-ic', 'aria-hidden': 'true' }, icon('check')),
+      h(
+        'span',
+        { class: 'cerrado-txt' },
+        h('b', null, 'Diagnóstico cerrado'),
+        h('small', null, `Enviado ${d.enviadoPor === 'email' ? 'por email' : 'por WhatsApp'} el ${S.fmtFecha(d.enviado)}`),
+      ),
+      h(
+        'button',
+        {
+          class: 'btn btn-gris btn-sm',
+          type: 'button',
+          onclick: () => {
+            diagEditable = d.id;
+            refrescar();
+          },
+        },
+        icon('edit'),
+        'Editar',
+      ),
+    ),
+    h('button', { class: 'btn btn-gris block', type: 'button', onclick: crearNuevo }, icon('add'), 'Crear diagnóstico nuevo'),
+  );
+  const cuerpo = h(
+    'div',
+    { class: 'editor-cols cerrado-cols' },
+    h(
+      'div',
+      { class: 'editor-main' },
+      h(
+        'section',
+        { class: 'lista-fallas', 'aria-label': 'Ítems' },
+        h(
+          'div',
+          { class: 'items solo-lectura' },
+          items.map((it) =>
+            h(
+              'div',
+              { class: 'item' },
+              h('span', { class: 'chip', 'data-estado': it.estado }, h('i', { class: 'dot' }), h('span', null, S.ESTADO_LABEL[it.estado])),
+              h(
+                'div',
+                { class: 'item-cuerpo' },
+                h('p', { class: 'item-texto' }, it.texto.trim()),
+                it.precio ? h('span', { class: 'item-precio' }, S.fmtPrecio(it.precio)) : null,
+                S.hecho(it)
+                  ? h('span', { class: 'res-tag res-hecho' }, `Hecho${it.resultadoFecha ? ` el ${S.fmtFecha(it.resultadoFecha)}` : ''}`)
+                  : null,
+              ),
+            ),
+          ),
+        ),
+      ),
+      (d.nota || '').trim()
+        ? h('div', { class: 'nota-cerrada' }, h('small', null, 'Observaciones'), h('p', null, d.nota.trim()))
+        : null,
+    ),
+  );
+  const abajo = h(
+    'div',
+    { class: 'envio' },
+    total
+      ? h(
+          'div',
+          { class: 'envio-total' },
+          h('span', null, items.length === 1 ? 'Presupuesto · 1 ítem' : `Presupuesto · ${items.length} ítems`),
+          h('b', null, S.fmtPrecio(total)),
+        )
+      : null,
+    h(
+      'div',
+      { class: 'envio-botones' },
+      h('button', { class: 'btn btn-gris', type: 'button', onclick: () => enviar(d, esCompu.matches ? formatoPrevia : 'png') }, icon('wa'), 'Enviar de nuevo'),
+    ),
+    h('button', { class: 'envio-email', type: 'button', onclick: () => enviarPorEmail(d) }, icon('mail'), 'Enviar por email'),
+  );
+  return { cuerpo: [cabeza, cuerpo], abajo, clase: 'editor cerrado-diag' };
+}
+
+// Segunda opción de envío: un mail al cliente con el detalle (en la compu, además, baja el PDF para adjuntarlo).
+function enviarPorEmail(d) {
+  document.activeElement?.blur?.();
+  if (borradoEnOtro(d)) return;
+  if (S.vacio(d)) return snack('Agregá al menos un ítem para poder enviarlo');
+  const a = S.getAuto(d.autoId);
+  const c = S.getCliente(a?.clienteId);
+  // Sin email: se abren los datos con el campo de email listo para escribir.
+  if (!c?.email) return editarDatos(a, 'email');
+  const t = S.db.taller || {};
+  const items = d.items.filter((i) => i.texto.trim());
+  const conPrecios = S.conPrecio(items);
+  const auto = [a.modelo, a.patente ? S.fmtPatente(a.patente) : null].filter(Boolean).join(' · ') || 'tu vehículo';
+  const lineas = [`Hola${c.nombre ? ` ${c.nombre.split(' ')[0]}` : ''},`, '', `Te paso el ${conPrecios ? 'presupuesto' : 'diagnóstico'} de ${auto} del ${S.fmtFecha(d.fecha)}${d.km ? ` (${S.fmtKm(d.km)} km)` : ''}.`];
+  for (const [k, label] of S.ESTADOS) {
+    const grupo = items.filter((i) => i.estado === k);
+    if (!grupo.length) continue;
+    lineas.push('', label.toUpperCase());
+    for (const i of grupo) lineas.push(`• ${i.texto.trim()}${i.precio ? ` — ${S.fmtPrecio(i.precio)}` : ''}`);
+  }
+  if (conPrecios) lineas.push('', `Total: ${S.fmtPrecio(S.suma(items))}`);
+  if ((d.nota || '').trim()) lineas.push('', d.nota.trim());
+  lineas.push('', [t.nombre, t.telefono, t.direccion].filter(Boolean).join('\n'));
+  const asunto = `${conPrecios ? 'Presupuesto' : 'Diagnóstico'} ${a.patente ? S.fmtPatente(a.patente) : a.modelo || ''} · ${t.nombre || 'Taller'}`.replace(/\s+·/, ' ·');
+  if (esCompu.matches) descargar(archivoPDF(dibujarPDF(datosReporte(d)), nombreArchivo(d, 'pdf')));
+  location.href = `mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(lineas.join('\r\n'))}`;
+  d.enviado = Date.now();
+  d.enviadoPor = 'email';
+  diagEditable = null;
+  S.save();
+  refrescar();
+  snack(esCompu.matches ? 'PDF descargado: adjuntalo al mail' : 'Mail listo para enviar');
 }
 
 // ---------- Envío
@@ -1756,9 +2093,15 @@ function enviar(d, formato, modo = 'diagnostico') {
   compartir(file, cliente).then((r) => {
     if (!r) return;
     if (modo === 'trabajo') d.trabajoEnviado = Date.now();
-    else d.enviado = Date.now();
+    else {
+      d.enviado = Date.now();
+      d.enviadoPor = 'whatsapp';
+      diagEditable = null;
+    }
     S.save();
-    const aviso = () =>
+    // El vehículo pasa a "Esperando respuesta": se redibuja para que se vea.
+    const aviso = () => {
+      refrescar();
       snack(
         r === 'compartido'
           ? 'Enviado. Quedó guardado en el historial'
@@ -1766,6 +2109,7 @@ function enviar(d, formato, modo = 'diagnostico') {
             ? 'PDF descargado. Adjuntalo en el chat del cliente.'
             : 'Imagen descargada. Adjuntala en el chat del cliente.',
       );
+    };
     capa ? cerrarCapa(aviso) : aviso();
   });
 }
@@ -1798,54 +2142,6 @@ function pintarOpciones(el, repintar) {
   );
 }
 
-function verPrevia(d) {
-  document.activeElement?.blur?.();
-  if (borradoEnOtro(d)) return;
-  if (S.vacio(d)) return snack('Agregá al menos una falla para poder enviarlo');
-  const cuerpo = h('div', { class: 'viewer-body' });
-  const opciones = h('div', { class: 'segmento', role: 'tablist', 'aria-label': 'Formato' });
-  function pintar() {
-    const datos = datosReporte(d);
-    const hojas = formatoPrevia === 'pdf' ? dibujarPDF(datos) : [dibujarReporte(datos)];
-    for (const cv of hojas) {
-      cv.setAttribute('role', 'img');
-      cv.setAttribute('aria-label', formatoPrevia === 'pdf' ? 'Página del PDF' : 'Imagen para WhatsApp');
-    }
-    fill(
-      cuerpo,
-      S.db.taller?.logo
-        ? null
-        : h(
-            'button',
-            { class: 'sumar-logo', type: 'button', onclick: () => elegirLogo(pintar) },
-            icon('image'),
-            'Agregar el logo del taller',
-          ),
-      h('div', { class: `hojas ${formatoPrevia}` }, hojas),
-    );
-    pintarOpciones(opciones, pintar);
-  }
-  pintar();
-  abrirCapa(
-    h(
-      'div',
-      { class: 'layer viewer' },
-      bar(iconBtn('close', 'Cerrar', () => cerrarCapa()), barTitulo('Vista previa'), opciones),
-      cuerpo,
-      h(
-        'div',
-        { class: 'bottombar' },
-        h(
-          'button',
-          { class: 'btn btn-primary', type: 'button', onclick: () => enviar(d, formatoPrevia) },
-          icon('wa'),
-          'Enviar por WhatsApp',
-        ),
-      ),
-    ),
-  );
-}
-
 // ---------- Vehículo: tres secciones con el menú de abajo
 // Diagnóstico (fallas y presupuesto) → Reparación (marcar lo hecho) → Historial (todo lo hecho y lo que falta).
 
@@ -1854,8 +2150,19 @@ function vehiculo(id, tab, diagId) {
   if (!a) return null;
   const c = S.getCliente(a.clienteId);
   const pend = S.pendientesAuto(a.id);
-  // Al entrar a un vehículo se ve su resumen: lo pendiente y el historial.
-  tab = !tab || tab === 'historial' ? 'resumen' : tab;
+  const estado = S.pasoAuto(a.id);
+  const enCurso = S.EN_CURSO.includes(estado?.paso);
+  // Terminado hace poco: todo lo del último diagnóstico está hecho (falta mandar el resumen).
+  const terminado = !enCurso && estado?.hechos > 0 && S.vigente(estado.d);
+  // Al entrar se ve lo que toca hacer ahora: el diagnóstico para enviar o los arreglos.
+  // Queda en la dirección, así no cambia sola al marcar el último arreglo.
+  if (!tab || tab === 'resumen' || tab === 'historial') {
+    tab = estado?.paso === 'enviar' ? 'diagnostico' : enCurso || terminado ? 'reparacion' : 'resumen';
+    if (tab !== 'resumen') {
+      rutaActual = `/auto/${a.id}/${tab}`;
+      history.replaceState(history.state, '', '#' + rutaActual);
+    }
+  }
   const partes =
     tab === 'diagnostico' ? seccionDiagnostico(a, diagId) : tab === 'reparacion' ? seccionReparacion(a, pend) : seccionResumen(a, pend);
   if (!partes) return null;
@@ -1863,8 +2170,10 @@ function vehiculo(id, tab, diagId) {
     'div',
     { class: `screen vehiculo tab-${tab} ${partes.clase || ''}` },
     cabeceraVehiculo(a, c),
-    pestanasVehiculo(a, tab, pend.length),
+    enCurso || terminado ? pasosVehiculo(a, tab, estado) : null,
     partes.cuerpo,
+    // El historial clínico, siempre abajo.
+    tab === 'resumen' ? null : seccionHistorial(a).cuerpo,
     partes.abajo ? h('div', { class: 'bottombar' }, partes.abajo) : null,
   );
 }
@@ -1887,16 +2196,30 @@ function cabeceraVehiculo(a, c) {
       },
       icon('wa'),
     );
+  const botonMail = () =>
+    h(
+      'a',
+      {
+        class: 'btn-circulo chico mail',
+        href: `mailto:${c.email}`,
+        'aria-label': 'Escribirle un email al cliente',
+        title: 'Escribir un email',
+      },
+      icon('mail'),
+    );
+  const contacto = () =>
+    wa || c?.email ? h('div', { class: 'veh-contacto' }, c?.email ? botonMail() : null, wa ? botonWa() : null) : null;
   // Lo que falta, a un toque: abre la hoja con ese dato listo para escribir.
   const faltan = [
     !wa && ['wa', 'Agregar WhatsApp', 'wa'],
+    !c?.email && ['mail', 'Agregar email', 'email'],
     !a.patente && ['add', 'Patente', 'patente'],
     !a.anio && ['add', 'Año', 'anio'],
   ].filter(Boolean);
   const mini = h(
     'div',
     { class: 'veh-mini' },
-    iconBtn('back', 'Volver a vehículos', () => volver('/')),
+    iconBtn('back', 'Volver', () => volver(seccionBase)),
     h(
       'button',
       { class: 'bar-veh', type: 'button', 'aria-label': 'Datos del vehículo y del cliente', onclick: () => editarDatos(a) },
@@ -1908,7 +2231,7 @@ function cabeceraVehiculo(a, c) {
         h('small', null, [nombre ? c?.nombre : null, km ? `${S.fmtKm(km)} km` : null].filter(Boolean).join(' · ')),
       ),
     ),
-    wa ? botonWa() : null,
+    contacto(),
   );
   mini.inert = true;
   return [
@@ -1917,7 +2240,7 @@ function cabeceraVehiculo(a, c) {
       'div',
       { class: 'veh-top' },
       bar(
-        iconBtn('back', 'Volver a vehículos', () => volver('/')),
+        iconBtn('back', 'Volver', () => volver(seccionBase)),
         h('div', { class: 'bar-centro' }, identidad(a, c, 'sm')),
         iconBtn('edit', 'Datos del vehículo y del cliente', () => editarDatos(a)),
       ),
@@ -1954,31 +2277,40 @@ function cabeceraVehiculo(a, c) {
             )
           : null,
       ),
-      wa ? botonWa() : null,
+      contacto(),
       ),
     ),
   ];
 }
 
-// Las tres secciones del vehículo: pestañas arriba, pegadas al bajar.
-function pestanasVehiculo(a, tab, pendientes) {
-  const item = (k, label) =>
-    h(
-      'button',
-      {
-        type: 'button',
-        'aria-current': tab === k ? 'page' : null,
-        onclick: () => tab !== k && go(`/auto/${a.id}/${k}`, { replace: true }),
-      },
-      label,
-      k === 'reparacion' && pendientes
-        ? h('span', { class: 'badge', 'aria-label': pendientes === 1 ? '1 pendiente' : `${pendientes} pendientes` }, pendientes)
-        : null,
-    );
+// Los tres pasos del trabajo: dónde está el vehículo y qué sigue. Tocando uno se ve esa parte.
+function pasosVehiculo(a, tab, { paso, d, hechos, total }) {
+  // Con todo hecho, los tres pasos quedan tildados.
+  const actual = S.EN_CURSO.includes(paso) ? S.EN_CURSO.indexOf(paso) : 3;
+  const n = d.items.filter((i) => i.texto.trim()).length;
+  const pasos = [
+    ['Diagnóstico', n === 1 ? '1 falla' : `${n} fallas`, 'diagnostico'],
+    ['Presupuesto', d.enviado ? `Enviado ${S.fmtFecha(d.enviado)}` : 'Sin enviar', 'diagnostico'],
+    ['Reparación', total && actual > 0 ? `${hechos} de ${total}` : '', 'reparacion'],
+  ];
   return h(
     'nav',
-    { class: 'veh-tabs', 'aria-label': 'Secciones del vehículo' },
-    h('div', { class: 'segmentos' }, item('resumen', 'Resumen'), item('diagnostico', 'Diagnóstico'), item('reparacion', 'Reparación')),
+    { class: 'veh-pasos', 'aria-label': 'Pasos del trabajo', style: `--avance:${Math.min(actual, 2) / 2}` },
+    h('span', { class: 'pasos-linea', 'aria-hidden': 'true' }),
+    pasos.map(([label, sub, v], i) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: i < actual ? 'hecho' : i === actual ? 'actual' : '',
+          'aria-current': i === actual ? 'step' : null,
+          onclick: () => (tab === v ? scrollTo({ top: 0, behavior: 'smooth' }) : go(`/auto/${a.id}/${v}`, { replace: true })),
+        },
+        h('span', { class: 'paso-num' }, i < actual ? icon('check') : String(i + 1)),
+        h('b', null, label),
+        h('small', null, sub || '\u00a0'),
+      ),
+    ),
   );
 }
 
@@ -2025,53 +2357,48 @@ const detallePendiente = (it, diag, ultimo) =>
     .map((t) => ` · ${t}`)
     .join('');
 
-// La pantalla de inicio del vehículo: lo que falta hacer y, abajo, todo su historial.
+// Vehículo sin trabajo en curso (por ejemplo, uno que vuelve): lo que quedó pendiente,
+// un diagnóstico nuevo y, abajo, todo su historial.
 function seccionResumen(a, pend) {
   const ultimo = S.diagsDe(a.id).find((d) => !S.vacio(d));
-  const viejos = pend.filter((x) => !S.vigente(x.diag));
-  // Lo viejo vuelve a un diagnóstico (el de hoy si todavía no se mandó) para ponerle precio de nuevo.
-  const represupuestar = () => {
+  // Lo pendiente entra al diagnóstico nuevo sin precio: se vuelve a presupuestar.
+  const nuevoDiag = () => {
     const actual = S.diagsDe(a.id)[0];
     const d = actual && !actual.enviado && S.isoLocal(actual.fecha) === S.isoLocal(Date.now()) ? actual : S.nuevoDiag(a.id);
-    for (const { it } of viejos) {
+    for (const { it } of pend) {
       if (d.items.some((i) => S.fold(i.texto) === S.fold(it.texto))) continue;
       d.items.push({ id: S.uid(), texto: it.texto.trim(), estado: it.estado, precio: null, resultado: null, resultadoFecha: null });
     }
     S.save();
     go(`/auto/${a.id}/diagnostico/${d.id}`, { replace: true });
   };
-  const historial = seccionHistorial(a).cuerpo;
   return {
     cuerpo: [
       h(
         'div',
         { class: 'sec resumen' },
-        h('div', { class: 'sec-head' }, h('h2', null, 'Trabajos pendientes'), pend.length ? h('small', null, String(pend.length)) : null),
         pend.length
-          ? pend.map(({ it, diag }) =>
-              h(
-                'div',
-                { class: 'pend', 'data-estado': it.estado },
-                h('i', { class: 'dot' }),
+          ? [
+              h('div', { class: 'sec-head' }, h('h2', null, 'Quedó pendiente'), h('small', null, String(pend.length))),
+              pend.map(({ it, diag }) =>
                 h(
                   'div',
-                  { class: 'pend-texto' },
-                  h('b', null, it.texto.trim()),
-                  h('small', null, h('em', null, S.ESTADO_LABEL[it.estado]), detallePendiente(it, diag, ultimo)),
+                  { class: 'pend', 'data-estado': it.estado },
+                  h('i', { class: 'dot' }),
+                  h(
+                    'div',
+                    { class: 'pend-texto' },
+                    h('b', null, it.texto.trim()),
+                    h('small', null, h('em', null, S.ESTADO_LABEL[it.estado]), detallePendiente(it, diag, ultimo)),
+                  ),
                 ),
               ),
-            )
-          : h('p', { class: 'vacio-sec' }, 'No hay trabajos pendientes.'),
-        viejos.length
-          ? h(
-              'button',
-              { class: 'btn btn-gris block', type: 'button', onclick: represupuestar },
-              icon('add'),
-              viejos.length === pend.length ? 'Presupuestar de nuevo' : `Presupuestar de nuevo lo anterior (${viejos.length})`,
-            )
+            ]
           : null,
+        h('button', { class: 'btn btn-primary block', type: 'button', onclick: nuevoDiag }, icon('add'), 'Nuevo diagnóstico'),
+        pend.length ? h('p', { class: 'resumen-nota' }, 'Lo pendiente entra sin precio, para presupuestarlo de nuevo.') : null,
       ),
-      historial,
+      seccionHistorial(a).cuerpo,
     ],
   };
 }
@@ -2294,7 +2621,7 @@ function seccionHistorial(a) {
   return {
     cuerpo: h(
       'div',
-      { class: 'sec' },
+      { class: 'sec historial' },
       h(
         'div',
         { class: 'sec-head' },
@@ -2343,7 +2670,7 @@ function seccionHistorial(a) {
                         'span',
                         { class: 'evento-texto' },
                         h('b', null, ['Diagnóstico', n === 1 ? '1 falla' : `${n} fallas`, total ? S.fmtPrecio(total) : null].filter(Boolean).join(' · ')),
-                        h('small', null, d.enviado ? 'Enviado por WhatsApp' : 'Sin enviar'),
+                        h('small', null, d.enviado ? (d.enviadoPor === 'email' ? 'Enviado por email' : 'Enviado por WhatsApp') : 'Sin enviar'),
                       ),
                       h('span', { class: 'evento-der link' }, 'Abrir'),
                     );
@@ -2431,9 +2758,10 @@ function editarDatos(a, foco = null) {
   const an = input({ value: a.anio, inputmode: 'numeric', maxlength: '4' });
   const nom = input({ value: c?.nombre, autocapitalize: 'words', placeholder: 'Ej: Martín Gómez', list: c ? null : 'dl-clientes' });
   const tel = input({ value: c?.telefono, type: 'tel', inputmode: 'tel', placeholder: 'Ej: 11 2345 6789' });
+  const em = input({ value: c?.email, type: 'email', inputmode: 'email', autocomplete: 'off', autocapitalize: 'off', placeholder: 'Ej: martin@gmail.com' });
   sugerirAnio(pat, an);
   if (!c) completarTelefono(nom, tel);
-  const campos = { patente: pat, modelo: mod, anio: an, cliente: nom, wa: tel };
+  const campos = { patente: pat, modelo: mod, anio: an, cliente: nom, wa: tel, email: em };
   hoja(
     'Datos del vehículo',
     [
@@ -2444,7 +2772,7 @@ function editarDatos(a, foco = null) {
         h('div', { class: 'fields-row' }, field('Marca y modelo', mod), field('Año', an, 'w-anio')),
       ),
       h('h3', { class: 'datos-sub' }, 'Cliente'),
-      h('div', { class: 'fields' }, field('Nombre y apellido', nom), field('Número de WhatsApp', tel)),
+      h('div', { class: 'fields' }, field('Nombre y apellido', nom), field('Número de WhatsApp', tel), field('Email', em)),
       h('button', { class: 'btn btn-primary block', type: 'submit' }, 'Guardar cambios'),
       h(
         'button',
@@ -2464,13 +2792,19 @@ function editarDatos(a, foco = null) {
         a.anio = an.value.trim();
         const nombre = nom.value.trim();
         const telefono = tel.value.trim();
+        const email = em.value.trim().toLowerCase();
+        if (email && !emailValido(email)) {
+          sacudir(em);
+          return snack('Revisá el email');
+        }
         if (c) {
-          if (nombre || telefono) {
+          if (nombre || telefono || email) {
             c.nombre = nombre;
             c.telefono = telefono;
+            c.email = email;
           }
         } else {
-          const nuevo = S.clientePara({ nombre, telefono });
+          const nuevo = S.clientePara({ nombre, telefono, email });
           if (nuevo) a.clienteId = nuevo.id;
         }
         S.save();
@@ -2519,6 +2853,7 @@ function fichaCliente(id) {
       avatar(c, 'lg'),
       h('h1', null, c.nombre || 'Cliente sin nombre'),
       c.telefono ? h('p', null, c.telefono) : null,
+      c.email ? h('p', null, c.email) : null,
       tel
         ? h(
             'div',
@@ -2532,6 +2867,7 @@ function fichaCliente(id) {
                 )
               : null,
             h('a', { class: 'btn btn-gris', href: `tel:${tel}` }, icon('phone'), 'Llamar al cliente'),
+            c.email ? h('a', { class: 'btn btn-gris', href: `mailto:${c.email}` }, icon('mail'), 'Email') : null,
           )
         : null,
     ),
@@ -2584,10 +2920,11 @@ function agregarAuto(c) {
 function editarCliente(c) {
   const nom = input({ value: c.nombre, autocapitalize: 'words' });
   const tel = input({ value: c.telefono, type: 'tel', inputmode: 'tel', placeholder: 'Ej: 11 2345 6789' });
+  const em = input({ value: c.email, type: 'email', inputmode: 'email', autocomplete: 'off', autocapitalize: 'off', placeholder: 'Ej: martin@gmail.com' });
   hoja(
     'Editar cliente',
     [
-      h('div', { class: 'fields' }, field('Nombre y apellido', nom), field('Número de WhatsApp', tel)),
+      h('div', { class: 'fields' }, field('Nombre y apellido', nom), field('Número de WhatsApp', tel), field('Email', em)),
       h('button', { class: 'btn btn-primary block', type: 'submit' }, 'Guardar cambios'),
       h(
         'button',
@@ -2617,9 +2954,11 @@ function editarCliente(c) {
     ],
     {
       onSubmit: () => {
-        if (!nom.value.trim() && !tel.value.trim()) return sacudir(nom);
+        if (!nom.value.trim() && !tel.value.trim() && !em.value.trim()) return sacudir(nom);
+        if (em.value.trim() && !emailValido(em.value)) return sacudir(em);
         c.nombre = nom.value.trim();
         c.telefono = tel.value.trim();
+        c.email = em.value.trim().toLowerCase();
         S.save();
         cerrarCapa(refrescar);
       },
@@ -2699,6 +3038,8 @@ function ajustes() {
   return h(
     'div',
     { class: 'screen angosta taller' },
+    // En el celular se entra desde Hoy (arriba a la derecha) y se vuelve con la flecha.
+    h('header', { class: 'bar solo-celu' }, backBtn('/')),
     h('div', { class: 'tab-titulo' }, h('h1', null, 'Taller')),
     titulo('Datos del taller'),
     h(
@@ -2764,6 +3105,7 @@ function ajustes() {
         h('span', { class: 'go' }, icon('chevron')),
       ),
     ),
+    estadoNube('solo-celu nube-ajustes'),
   );
 }
 

@@ -42,6 +42,10 @@
 [data-estado='urgente'] { --c: var(--urgente); --c-bg: var(--urgente-bg); --c-text: var(--urgente-text); }
 [data-estado='pronto'] { --c: var(--pronto); --c-bg: var(--pronto-bg); --c-text: var(--pronto-text); }
 [data-estado='bien'] { --c: var(--bien); --c-bg: var(--bien-bg); --c-text: var(--bien-text); }
+[data-paso='enviar'] { --c: var(--accent); --c-bg: rgba(233, 245, 22, 0.12); --c-text: #eef57a; }
+[data-paso='espera'] { --c: #7cb7ff; --c-bg: rgba(124, 183, 255, 0.14); --c-text: #a9ceff; }
+[data-paso='repara'] { --c: var(--pronto); --c-bg: var(--pronto-bg); --c-text: var(--pronto-text); }
+[data-paso='pendientes'] { --c: #8c8c86; --c-bg: var(--surface-3); --c-text: #c9c9c2; }
 
 /* ---------- Base */
 
@@ -978,9 +982,10 @@ input::-webkit-calendar-picker-indicator {
 .auto {
   display: grid;
   grid-template-columns: 100px minmax(0, 1fr) auto;
+  /* El modelo usa todo el ancho; el paso va abajo, a la derecha. */
   grid-template-areas:
-    'id titulo estado'
-    'id sub monto';
+    'id titulo titulo'
+    'id sub estado';
   align-items: center;
   column-gap: 12px;
   row-gap: 3px;
@@ -1032,34 +1037,17 @@ input::-webkit-calendar-picker-indicator {
   text-overflow: ellipsis;
 }
 
-.auto:not(:has(.auto-sub, .auto-monto)) .auto-titulo {
+.auto:not(:has(.auto-sub)) .auto-titulo {
   align-self: center;
 }
 
 .auto > .pill {
   grid-area: estado;
   justify-self: end;
-  align-self: end;
-}
-
-.auto:not(:has(.auto-monto)) > .pill {
-  align-self: center;
-}
-
-.auto-monto {
-  grid-area: monto;
-  justify-self: end;
   align-self: start;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-2);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.auto-monto small,
-.auto-prog {
-  display: none;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11.5px;
 }
 
 .auto-go {
@@ -1104,8 +1092,7 @@ input::-webkit-calendar-picker-indicator {
   color: var(--on-accent);
 }
 
-.auto.exacto > .pill,
-.auto.exacto .auto-monto {
+.auto.exacto > .pill {
   display: none;
 }
 
@@ -2441,7 +2428,7 @@ input::-webkit-calendar-picker-indicator {
   font-weight: 700;
 }
 
-/* ---------- Menú de abajo: Vehículos · Nuevo diagnóstico · Taller (siempre el mismo) */
+/* ---------- Menú de abajo: Hoy · Nuevo diagnóstico · Vehículos (siempre el mismo) */
 
 :root {
   --menu-h: calc(50px + max(6px, env(safe-area-inset-bottom) - 10px));
@@ -2531,13 +2518,305 @@ body.teclado .menu-app {
   margin-top: 22px;
 }
 
-/* Resumen del vehículo: lo pendiente arriba y el historial abajo. */
+/* Resumen del vehículo (sin trabajo en curso): lo pendiente, nuevo diagnóstico y el historial. */
 .resumen .btn.block {
   margin-top: 4px;
 }
 
-.resumen + .sec {
+.resumen-nota {
+  text-align: center;
+  font-size: 13px;
+  color: #8c8c86;
+}
+
+.resumen + .sec,
+.vehiculo .sec.historial {
   margin-top: 14px;
+}
+
+/* ---------- Hoy: los vehículos del taller agrupados por paso */
+
+.hoy-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: calc(22px + env(safe-area-inset-top)) 16px 0;
+}
+
+.hoy-head h1 {
+  flex: 1;
+  min-width: 0;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.hoy-head .icon-btn {
+  flex: none;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.hoy-instalar {
+  padding: 12px 16px 0;
+}
+
+.hoy-grupos {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 16px 0;
+}
+
+.hoy-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hoy-grupo h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.hoy-grupo h2 .dot {
+  width: 9px;
+  height: 9px;
+}
+
+.hoy-grupo h2 small {
+  font-size: 14px;
+  font-weight: 600;
+  color: #8c8c86;
+}
+
+.hoy-auto {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 68px;
+  padding: 10px 10px 10px 4px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.hoy-abrir {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  color: var(--text);
+}
+
+.hoy-abrir .auto-id {
+  flex: none;
+  width: 92px;
+  display: flex;
+  justify-content: center;
+}
+
+.hoy-auto .plate {
+  font-size: 4.4px;
+}
+
+.hoy-auto .plate.v {
+  font-size: 3.4px;
+}
+
+.hoy-texto {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.hoy-texto b {
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hoy-texto small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--muted);
+  overflow: hidden;
+}
+
+.hoy-barra {
+  display: block;
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: #2e2e2e;
+  overflow: hidden;
+}
+
+.hoy-barra i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--pronto);
+}
+
+.hoy-accion {
+  flex: none;
+  height: 40px;
+  padding: 0 13px;
+  border-radius: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.18);
+  transition: transform 0.12s;
+}
+
+.hoy-accion .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.hoy-accion.llena {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+
+.hoy-accion:active {
+  transform: scale(0.96);
+}
+
+.hoy-vacio .btn {
+  margin-top: 20px;
+}
+
+/* ---------- Vehículo: los tres pasos del trabajo */
+
+.veh-pasos {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 10px 16px 0;
+  padding: 12px 0 10px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.pasos-linea {
+  position: absolute;
+  left: 16.667%;
+  right: 16.667%;
+  top: 25px;
+  height: 2px;
+  background: #2e2e2e;
+}
+
+.pasos-linea::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--avance, 0) * 100%);
+  background: var(--bien);
+}
+
+.veh-pasos button {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: #8c8c86;
+}
+
+.veh-pasos b {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.veh-pasos small {
+  max-width: 100%;
+  padding: 0 4px;
+  font-size: 11px;
+  color: #8c8c86;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.paso-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 800;
+  transition: transform 0.1s var(--suave);
+}
+
+.paso-num .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.veh-pasos button:active .paso-num {
+  transform: scale(0.92);
+}
+
+.veh-pasos .hecho {
+  color: var(--text-2);
+}
+
+.veh-pasos .hecho .paso-num {
+  background: var(--bien);
+  color: #121212;
+}
+
+.veh-pasos .actual {
+  color: var(--text);
+}
+
+.veh-pasos .actual b {
+  font-weight: 700;
+}
+
+.veh-pasos .actual .paso-num {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 0 0 4px rgba(233, 245, 22, 0.2);
+}
+
+/* Taller: en el celular se entra desde Hoy y se vuelve con la flecha. */
+.taller > .bar + .tab-titulo {
+  padding-top: 0;
+}
+
+.nube-ajustes {
+  padding: 16px 20px 0;
 }
 
 /* Cada opción del menú empieza con su título grande. */
@@ -2568,7 +2847,7 @@ body.teclado .menu-app {
   }
 }
 
-/* ---------- Vehículo: encabezado grande, pestañas arriba y una barra chica al bajar */
+/* ---------- Vehículo: encabezado grande, los pasos y una barra chica al bajar */
 
 .screen.vehiculo {
   animation: fade 0.18s;
@@ -2616,60 +2895,6 @@ body.teclado .menu-app {
 .veh-mini .bar-veh {
   flex: 1;
   min-width: 0;
-}
-
-.vehiculo > .veh-tabs {
-  position: sticky;
-  top: var(--mini-h);
-  z-index: 11;
-  padding: 10px 16px;
-  background: var(--bg);
-}
-
-.vehiculo.compacto > .veh-tabs {
-  box-shadow: 0 12px 18px -12px rgba(0, 0, 0, 0.8);
-}
-
-.segmentos {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  padding: 4px;
-  border-radius: 24px;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-.segmentos button {
-  height: 40px;
-  border-radius: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #c9c9c2;
-  transition: background 0.15s, color 0.15s;
-}
-
-.segmentos [aria-current='page'] {
-  background: var(--text);
-  color: #121212;
-  font-weight: 700;
-}
-
-.segmentos .badge {
-  min-width: 19px;
-  height: 19px;
-  padding: 0 5px;
-  border-radius: 10px;
-  background: var(--urgente);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 19px;
-  text-align: center;
 }
 
 .veh-datos {
@@ -3289,6 +3514,10 @@ h2.sec-sub {
     padding: 10px 16px 0;
   }
 
+  .vehiculos > .home-saludo {
+    padding-top: calc(22px + env(safe-area-inset-top));
+  }
+
   .home-saludo h1 {
     font-size: 30px;
   }
@@ -3397,6 +3626,224 @@ h2.sec-sub {
   .nuevo-titulo h1 {
     font-size: 30px;
   }
+}
+
+/* ---------- Vehículos: filtro por marca */
+
+.marcas {
+  display: flex;
+  gap: 8px;
+  padding: 2px 20px 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.marcas::-webkit-scrollbar {
+  display: none;
+}
+
+.marca {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: #e4e4dd;
+  font-size: 14.5px;
+  font-weight: 600;
+  transition: transform 0.1s var(--suave);
+}
+
+.marca small {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.marca[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+
+.marca[aria-pressed='true'] small {
+  color: rgba(18, 18, 18, 0.6);
+}
+
+.marca:active {
+  transform: scale(0.96);
+}
+
+/* ---------- Diagnóstico enviado: cerrado, con "Editar" */
+
+.cerrado {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 20px;
+  background: var(--bien-bg);
+  box-shadow: inset 0 0 0 1px rgba(67, 209, 127, 0.28);
+}
+
+.cerrado-ic {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--bien);
+  color: #0f0f0f;
+}
+
+.cerrado-ic .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.cerrado-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cerrado-txt b {
+  font-size: 15.5px;
+  font-weight: 700;
+}
+
+.cerrado-txt small {
+  font-size: 13px;
+  color: var(--bien-text);
+}
+
+.items.solo-lectura .item {
+  align-items: center;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.items.solo-lectura .chip {
+  margin-top: 0;
+}
+
+.items.solo-lectura .item-cuerpo {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 10px 10px 10px 0;
+}
+
+.item-texto {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.item-precio {
+  flex: none;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.nota-cerrada {
+  margin: 14px 20px 0;
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nota-cerrada small {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.editando {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 16px;
+  background: var(--pronto-bg);
+  color: var(--pronto-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.editando > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.editando .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.editando .btn-text {
+  color: var(--text);
+}
+
+/* Quitar precios: un poco más apagado que "Agregar". */
+.chip-add.quitar {
+  color: var(--muted);
+}
+
+/* Envío por email: la segunda opción, chica, abajo del botón de WhatsApp. */
+.envio-email {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: -4px;
+  padding: 4px 10px;
+  border-radius: 14px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.envio-email .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.envio-email:active {
+  background: var(--surface-3);
+}
+
+/* Contacto del cliente arriba: email y WhatsApp juntos. */
+.veh-contacto {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+
+.btn-circulo.mail {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.veh-mini .veh-contacto .btn-circulo {
+  width: 40px;
+  height: 40px;
 }
 
 /* ---------- Arranque: el logo y después la pantalla de a partes */
@@ -3808,10 +4255,6 @@ h2.sec-sub {
     padding: 12px 16px 12px 12px;
   }
 
-  .inicio .auto[data-estado='urgente'] {
-    box-shadow: inset 0 0 0 1px rgba(255, 92, 80, 0.35);
-  }
-
   .inicio .auto .plate,
   .ficha-cliente .auto .plate {
     font-size: 5.6px;
@@ -3941,7 +4384,7 @@ h2.sec-sub {
     font-size: 11.5px;
   }
 
-  /* Vehículo en la compu: las tres secciones como pestañas arriba */
+  /* Vehículo en la compu */
   .screen.vehiculo {
     padding-bottom: 48px;
   }
@@ -3955,14 +4398,45 @@ h2.sec-sub {
     display: none;
   }
 
-  .vehiculo > .veh-tabs {
-    top: 0;
-    padding: 12px 20px;
-    box-shadow: 0 1px 0 var(--line);
+  .veh-pasos {
+    max-width: 560px;
+    margin: 10px 20px 0;
   }
 
-  .segmentos {
-    max-width: 520px;
+  /* Hoy en la compu: las tarjetas de cada grupo, varias por fila */
+  .hoy-head {
+    padding: 32px 20px 0;
+  }
+
+  .hoy-head h1 {
+    font-size: 40px;
+  }
+
+  .hoy-grupos {
+    padding: 26px 20px 0;
+    gap: 28px;
+  }
+
+  .hoy-grupo {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    gap: 10px 12px;
+  }
+
+  .hoy-grupo h2 {
+    grid-column: 1 / -1;
+  }
+
+  .hoy-abrir .auto-id {
+    width: 112px;
+  }
+
+  .hoy-auto .plate {
+    font-size: 5.6px;
+  }
+
+  .hoy-auto .plate.v {
+    font-size: 4.3px;
   }
 
   .tab-titulo {

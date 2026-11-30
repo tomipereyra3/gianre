@@ -5,12 +5,13 @@ const KEY = 'gianre:v1';
 // Semáforo: qué tan urgente es cada falla.
 export const ESTADOS = [
   ['urgente', 'Urgente'],
-  ['pronto', 'Pronto'],
+  ['pronto', 'Pendiente'],
   ['bien', 'Buen estado'],
 ];
 export const ESTADO_LABEL = Object.fromEntries(ESTADOS);
 
-// Lo nuevo entra como "Pronto"; un toque lo pasa a Urgente, otro a Bien.
+// Lo nuevo entra como "Pendiente"; un toque lo pasa a Urgente, otro a Bien.
+// (La clave interna sigue siendo 'pronto' para no tocar los datos guardados.)
 export const ESTADO_INICIAL = 'pronto';
 export const SIGUIENTE = { pronto: 'urgente', urgente: 'bien', bien: 'pronto' };
 
@@ -517,6 +518,31 @@ export function ultimoKm(autoId) {
 
 export const nombreAuto = (a) => [a.modelo, a.anio].filter(Boolean).join(' ');
 
+// La marca es la primera palabra de "marca y modelo" (con los nombres de dos palabras y apodos comunes).
+const MARCAS = {
+  vw: 'Volkswagen',
+  volkswagen: 'Volkswagen',
+  chevy: 'Chevrolet',
+  chevrolet: 'Chevrolet',
+  mercedes: 'Mercedes-Benz',
+  'mercedes-benz': 'Mercedes-Benz',
+  mb: 'Mercedes-Benz',
+  citroen: 'Citroën',
+  'land rover': 'Land Rover',
+  'alfa romeo': 'Alfa Romeo',
+  'great wall': 'Great Wall',
+};
+export function marcaDe(a) {
+  const palabras = fold(a?.modelo).split(/\s+/).filter(Boolean);
+  if (!palabras.length) return '';
+  const dos = palabras.slice(0, 2).join(' ');
+  if (MARCAS[dos]) return MARCAS[dos];
+  if (palabras[0] === 'mercedes' && palabras[1] === 'benz') return 'Mercedes-Benz';
+  if (MARCAS[palabras[0]]) return MARCAS[palabras[0]];
+  const p = palabras[0];
+  return p.length <= 3 ? p.toUpperCase() : p.charAt(0).toUpperCase() + p.slice(1);
+}
+
 // Lo que hay que resolver de un diagnóstico (lo que está en buen estado no lleva trabajo).
 export const aResolver = (d) => d.items.filter((i) => i.estado !== 'bien' && i.texto.trim());
 // Cada arreglo está hecho o pendiente. Los "para después" y "no quiso" de antes cuentan como pendientes.
@@ -562,6 +588,29 @@ export const hechosAuto = (autoId) =>
 export const hechosRecientes = (autoId, dias = 30) =>
   hechosAuto(autoId).filter((x) => (x.it.resultadoFecha || 0) >= Date.now() - dias * 864e5);
 
+// En qué paso está el trabajo del vehículo (lo que se ve en Hoy y arriba, en el vehículo):
+// 'enviar': el último diagnóstico todavía no se mandó.
+// 'espera': se mandó el presupuesto y todavía no se hizo nada.
+// 'repara': ya hay arreglos hechos desde el último diagnóstico y queda algo por hacer.
+// Fuera de Hoy: 'pendientes' (quedó algo de hace tiempo, sin precio) o null (nada pendiente).
+// Con el último arreglo hecho, el vehículo sale de Hoy.
+export function pasoAuto(autoId) {
+  const d = diagsDe(autoId).find((x) => !vacio(x));
+  if (!d) return null;
+  const desde = new Date(d.fecha).setHours(0, 0, 0, 0);
+  const pend = pendientesAuto(autoId);
+  const quedan = pend.filter((x) => vigente(x.diag)).length;
+  const hechos = hechosAuto(autoId).filter((x) => (x.it.resultadoFecha || 0) >= desde).length;
+  let paso = null;
+  if (hechos && quedan) paso = 'repara';
+  else if (!hechos && !d.enviado && vigente(d)) paso = 'enviar';
+  else if (!hechos && d.enviado && quedan) paso = 'espera';
+  else if (pend.length) paso = 'pendientes';
+  return { paso, d, hechos, total: hechos + quedan };
+}
+
+export const EN_CURSO = ['enviar', 'espera', 'repara'];
+
 // Rojo: queda algo urgente sin hacer. Amarillo: queda algo. Verde: al día.
 export function semaforo(autoId) {
   if (!diagsDe(autoId).some((d) => !vacio(d))) return null;
@@ -582,6 +631,7 @@ export function buscarAutos(q = '', { orden = 'reciente' } = {}) {
         (qp && a.patente.includes(qp)) ||
         fold(a.modelo).includes(t) ||
         (c && fold(c.nombre).includes(t)) ||
+        (c && t.includes('@') && fold(c.email).includes(t)) ||
         (c && qd.length >= 4 && (c.telefono || '').replace(/\D/g, '').includes(qd)),
     )
     .map((x) => (orden === 'semaforo' ? { ...x, nivel: PRIORIDAD[semaforo(x.a.id)?.color] ?? 2 } : x))
@@ -590,19 +640,22 @@ export function buscarAutos(q = '', { orden = 'reciente' } = {}) {
 
 // ---------- Escrituras
 
-export function clientePara({ nombre = '', telefono = '' }) {
+export function clientePara({ nombre = '', telefono = '', email = '' }) {
   nombre = nombre.trim();
   telefono = telefono.trim();
-  if (!nombre && !telefono) return null;
+  email = email.trim().toLowerCase();
+  if (!nombre && !telefono && !email) return null;
   const wa = waNumber(telefono);
   let c = wa && db.clientes.find((x) => waNumber(x.telefono) === wa);
+  if (!c && email) c = db.clientes.find((x) => (x.email || '').toLowerCase() === email);
   if (!c && nombre) c = db.clientes.find((x) => fold(x.nombre) === fold(nombre) && (!wa || !x.telefono));
   if (c) {
     if (!c.telefono && telefono) c.telefono = telefono;
     if (!c.nombre && nombre) c.nombre = nombre;
+    if (!c.email && email) c.email = email;
     return c;
   }
-  c = { id: uid(), nombre, telefono, creado: Date.now() };
+  c = { id: uid(), nombre, telefono, email, creado: Date.now() };
   db.clientes.push(c);
   return c;
 }
