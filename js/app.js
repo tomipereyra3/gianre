@@ -42,7 +42,7 @@ function refrescarListas() {
 // ---------- Navegación (hash + historial, el botón atrás de Android funciona)
 
 const rutas = [
-  [/^\/$/, hoy],
+  [/^\/$/, vehiculos],
   [/^\/vehiculos$/, vehiculos],
   [/^\/nuevo$/, nuevo],
   [/^\/auto\/(\w+)(?:\/(resumen|diagnostico|reparacion|historial))?(?:\/(\w+))?$/, vehiculo],
@@ -78,7 +78,7 @@ function volver(fallback = '/') {
 
 // Las opciones del menú son la base: no se apilan una arriba de otra.
 // Un vehículo o un cliente quedan marcados en la opción desde la que se entró.
-const SECCIONES = ['/', '/vehiculos', '/nuevo', '/ajustes'];
+const SECCIONES = ['/', '/nuevo', '/ajustes'];
 let seccionBase = '/';
 const seccionDe = (r) => (/^\/nuevo/.test(r || '') ? '/nuevo' : SECCIONES.includes(r) ? r : seccionBase);
 let tabPendiente = null;
@@ -111,7 +111,8 @@ function render({ pop = false, mantener = false, nav = pop ? 'atras' : null } = 
   if (!misma) salir?.();
   salir = null;
   rutaActual = ruta();
-  if (rutaActual === '/' || rutaActual === '/vehiculos') seccionBase = rutaActual;
+  if (rutaActual === '/' || rutaActual === '/vehiculos') seccionBase = '/';
+  menuAuto = null;
   let el = null;
   const v = rutaActual.match(/^\/vincular\/(\w+)$/);
   if (v) el = vinculando(v[1]);
@@ -128,7 +129,7 @@ function render({ pop = false, mantener = false, nav = pop ? 'atras' : null } = 
   if (!el) return go('/', { replace: true });
   const menus = () => {
     pintarLateral(!v && !!S.db.taller);
-    pintarMenu(!v && !!S.db.taller);
+    pintarMenu(!v && S.db.taller ? menuAuto : null);
   };
   // Lo que quedó de una animación anterior se va ya.
   for (const s of app.querySelectorAll('.screen.sale')) s.remove();
@@ -252,9 +253,8 @@ function pintarLateral(visible) {
       h(
         'nav',
         { class: 'lat-nav' },
-        item('/', 'hoy', 'Hoy'),
+        item('/', 'auto', 'Vehículos'),
         item('/nuevo', 'add', 'Nuevo diagnóstico'),
-        item('/vehiculos', 'auto', 'Vehículos'),
         item('/ajustes', 'taller', 'Taller'),
       ),
       h(
@@ -280,34 +280,51 @@ function marcarSeccion(botones) {
   }
 }
 
-// ---------- Menú de abajo (celular): Hoy · Nuevo diagnóstico · Vehículos (los ajustes, arriba en Hoy)
+// ---------- Menú de abajo (celular): solo adentro de un auto, con sus secciones.
+// En el inicio no hay menú: la lista de autos y el botón redondo para agregar.
 
+const TABS_AUTO = [
+  ['diagnostico', 'clipboard', 'Diagnóstico'],
+  ['reparacion', 'wrench', 'Reparación'],
+  ['resumen', 'history', 'Resumen'],
+];
+// Lo deja armado la pantalla del auto: { a, tab, pend }.
+let menuAuto = null;
 let menuApp = null;
-function pintarMenu(visible) {
-  document.body.classList.toggle('con-menu-app', visible);
-  if (!visible) {
+
+const botonesTabs = (m) =>
+  TABS_AUTO.map(([k, ic, texto]) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        'aria-current': m.tab === k ? 'page' : null,
+        onclick: () => (m.tab === k ? scrollTo({ top: 0, behavior: 'smooth' }) : go(`/auto/${m.a.id}/${k}`, { replace: true })),
+      },
+      h(
+        'span',
+        { class: 'ic' },
+        icon(ic),
+        k === 'reparacion' && m.pend
+          ? h('span', { class: 'badge', 'aria-label': m.pend === 1 ? '1 pendiente' : `${m.pend} pendientes` }, String(m.pend))
+          : null,
+      ),
+      h('span', null, texto),
+    ),
+  );
+
+function pintarMenu(m) {
+  document.body.classList.toggle('con-menu-app', !!m);
+  if (!m) {
     if (menuApp) menuApp.hidden = true;
     return;
   }
   if (!menuApp) {
-    const item = (r, ic, texto, cls = '') =>
-      h(
-        'button',
-        { class: cls, type: 'button', 'data-ruta': r, onclick: () => irA(r) },
-        h('span', { class: 'ic' }, icon(ic)),
-        h('span', null, texto),
-      );
-    menuApp = h(
-      'nav',
-      { class: 'menu-app', 'aria-label': 'Menú principal' },
-      item('/', 'hoy', 'Hoy'),
-      item('/nuevo', 'add', 'Nuevo diagnóstico', 'centro'),
-      item('/vehiculos', 'auto', 'Vehículos'),
-    );
+    menuApp = h('nav', { class: 'menu-app', 'aria-label': 'Secciones del vehículo' });
     document.body.append(menuApp);
   }
+  fill(menuApp, botonesTabs(m));
   menuApp.hidden = false;
-  marcarSeccion(menuApp.querySelectorAll('button'));
 }
 
 // ---------- Piezas comunes
@@ -727,8 +744,13 @@ function esqueletoInicio() {
     'div',
     { class: 'screen inicio cargando', 'aria-busy': 'true' },
     h('p', { class: 'solo-lector', role: 'status' }, 'Cargando vehículos…'),
-    h('header', { class: 'hoy-head' }, h('h1', null, saludo())),
-    h('div', { class: 'home-saludo' }, sk('214px', 14)),
+    h(
+      'header',
+      { class: 'home-head' },
+      h('img', { class: 'home-logo', src: 'logo-gianre.svg', alt: 'Gianre hnos', width: '124', height: '27' }),
+      h('span', { class: 'icon-btn hueco', 'aria-hidden': 'true' }),
+    ),
+    h('div', { class: 'home-saludo' }, h('h1', null, 'Vehículos')),
     h(
       'div',
       { class: 'autos', 'aria-hidden': 'true' },
@@ -1013,112 +1035,6 @@ function vincularOtro() {
 // Lo que se escribió en el buscador de Vehículos queda al volver.
 let busqueda = '';
 
-// ---------- Hoy: los vehículos que están en el taller, agrupados por paso, cada uno con lo que sigue
-
-const GRUPOS_HOY = [
-  ['enviar', 'Para enviar'],
-  ['espera', 'Esperando respuesta'],
-  ['repara', 'En reparación'],
-];
-
-function saludo() {
-  const hora = new Date().getHours();
-  return hora >= 5 && hora < 12 ? 'Buen día' : hora >= 12 && hora < 20 ? 'Buenas tardes' : 'Buenas noches';
-}
-
-function hoy() {
-  const t = S.db.taller;
-  const enCurso = S.db.autos
-    .map((a) => ({ a, c: S.getCliente(a.clienteId), e: S.pasoAuto(a.id) }))
-    .filter((x) => S.EN_CURSO.includes(x.e?.paso))
-    .sort((x, y) => y.e.d.fecha - x.e.d.fecha);
-
-  const grupos = GRUPOS_HOY.map(([paso, nombre]) => {
-    const autos = enCurso.filter((x) => x.e.paso === paso);
-    if (!autos.length) return null;
-    return h(
-      'section',
-      { class: 'hoy-grupo', 'data-paso': paso, 'aria-label': nombre },
-      h('h2', null, h('i', { class: 'dot' }), nombre, h('small', null, String(autos.length))),
-      autos.map((x) => tarjetaHoy(x)),
-    );
-  }).filter(Boolean);
-
-  return h(
-    'div',
-    { class: 'screen hoy' },
-    h(
-      'header',
-      { class: 'hoy-head' },
-      h('h1', null, t.nombre ? `${saludo()}, ${t.nombre}` : saludo()),
-      iconBtn('tune', 'Ajustes del taller', () => go('/ajustes'), 'solo-celu'),
-    ),
-    botonInstalar() && h('div', { class: 'hoy-instalar' }, botonInstalar()),
-    avisoCuenta() || avisoAvisos(),
-    grupos.length
-      ? h('div', { class: 'hoy-grupos' }, grupos)
-      : h(
-          'div',
-          { class: 'empty hoy-vacio' },
-          h('h3', null, 'No hay trabajos en curso'),
-          h('p', null, 'Cuando hagas un diagnóstico, el vehículo aparece acá hasta que esté todo hecho.'),
-          h('button', { class: 'btn btn-primary', type: 'button', onclick: () => irA('/nuevo') }, icon('add'), 'Nuevo diagnóstico'),
-        ),
-  );
-}
-
-// Cada vehículo con su próximo paso a un toque: enviar, escribir o marcar lo hecho.
-function tarjetaHoy({ a, c, e }) {
-  const { paso, d, hechos, total } = e;
-  const nombre = S.nombreAuto(a);
-  const fallas = d.items.filter((i) => i.texto.trim());
-  const detalle = [
-    nombre ? c?.nombre : null,
-    paso === 'enviar' ? (fallas.length === 1 ? '1 falla' : `${fallas.length} fallas`) : null,
-    paso === 'enviar' && S.suma(fallas) ? S.fmtPrecio(S.suma(fallas)) : null,
-    paso === 'espera' ? `enviado ${S.hace(d.enviado)}` : null,
-    paso === 'repara' ? `${hechos} de ${total} hechos` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  const wa = S.waNumber(c?.telefono);
-  let accion = null;
-  if (paso === 'enviar')
-    accion = h(
-      'button',
-      { class: 'hoy-accion llena', type: 'button', onclick: () => enviar(d, esCompu.matches ? formatoPrevia : 'png') },
-      icon('wa'),
-      'Enviar',
-    );
-  else if (paso === 'espera' && wa)
-    accion = h(
-      'a',
-      { class: 'hoy-accion', href: `https://wa.me/${wa}`, target: '_blank', rel: 'noopener', 'aria-label': `Escribirle a ${c?.nombre || 'el cliente'} por WhatsApp` },
-      icon('wa'),
-      'Escribir',
-    );
-  else if (paso === 'repara')
-    accion = h('button', { class: 'hoy-accion', type: 'button', onclick: () => go(`/auto/${a.id}/reparacion`) }, icon('check'), 'Marcar');
-  return h(
-    'div',
-    { class: 'hoy-auto' },
-    h(
-      'button',
-      { class: 'hoy-abrir', type: 'button', onclick: () => go('/auto/' + a.id) },
-      h('span', { class: 'auto-id' }, identidad(a, c)),
-      h(
-        'span',
-        { class: 'hoy-texto' },
-        h('b', null, a.modelo || nombre || c?.nombre || 'Vehículo'),
-        detalle ? h('small', null, detalle) : null,
-        paso === 'repara'
-          ? h('span', { class: 'hoy-barra', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.round((hechos / total) * 100)}%` }))
-          : null,
-      ),
-    ),
-    accion,
-  );
-}
 
 // ---------- Vehículos: todos, con buscador y el paso de cada uno
 
@@ -1205,7 +1121,15 @@ function vehiculos() {
   return h(
     'div',
     { class: 'screen inicio vehiculos' },
+    h(
+      'header',
+      { class: 'home-head' },
+      h('img', { class: 'home-logo', src: 'logo-gianre.svg', alt: 'Gianre hnos', width: '124', height: '27' }),
+      botonInstalar(),
+      iconBtn('tune', 'Ajustes', () => go('/ajustes'), 'solo-celu'),
+    ),
     h('div', { class: 'home-saludo' }, h('h1', null, 'Vehículos')),
+    avisoCuenta() || avisoAvisos(),
     h(
       'div',
       { class: 'search' },
@@ -1233,6 +1157,7 @@ function vehiculos() {
     ),
     filtro,
     lista,
+    h('button', { class: 'fab', type: 'button', 'aria-label': 'Nuevo diagnóstico', onclick: () => go('/nuevo') }, icon('add')),
   );
 }
 
@@ -1727,12 +1652,12 @@ function editorPartes(d, a) {
         { class: 'envio-botones' },
         h(
           'button',
-          { class: 'btn btn-primary', type: 'button', onclick: () => enviar(d, enCelu ? 'png' : formatoPrevia) },
+          { class: 'btn btn-wa', type: 'button', onclick: () => enviar(d, enCelu ? 'png' : formatoPrevia) },
           icon('wa'),
           d.enviado ? 'Enviar de nuevo' : conPrecios ? 'Enviar presupuesto' : 'Enviar diagnóstico',
         ),
+        botonMail(d),
       ),
-      h('button', { class: 'envio-email', type: 'button', onclick: () => enviarPorEmail(d) }, icon('mail'), 'Enviar por email'),
     );
   }
 
@@ -1819,7 +1744,6 @@ function editorPartes(d, a) {
 
   // Arriba: cuál es (el de hoy o uno anterior) y si ya se le mandó al cliente.
   const ultimo = S.diagsDe(a.id)[0];
-  const esHoy = S.isoLocal(d.fecha) === S.isoLocal(Date.now());
   const crearNuevo = () => {
     const nd = S.nuevoDiag(a.id);
     go(`/auto/${a.id}/diagnostico/${nd.id}`, { replace: true });
@@ -1833,7 +1757,7 @@ function editorPartes(d, a) {
       h(
         'div',
         { class: 'sec-tit' },
-        h('h2', null, esHoy ? 'Diagnóstico de hoy' : `Diagnóstico del ${S.fmtFecha(d.fecha)}`),
+        h('h2', null, 'Diagnóstico'),
         h('small', null, h('span', null, S.fmtFecha(d.fecha, true)), marcaGuardado),
       ),
       h('span', { class: `estado-diag${d.enviado ? ' enviado' : ''}` }, d.enviado ? `Enviado el ${S.fmtFecha(d.enviado)}` : 'Sin enviar'),
@@ -1897,12 +1821,15 @@ function editorPartes(d, a) {
 // Diagnóstico ya enviado: se ve como lo recibió el cliente, cerrado, con "Editar".
 function diagnosticoCerrado(d, a) {
   salir = () => (diagEditable = null);
-  const esHoy = S.isoLocal(d.fecha) === S.isoLocal(Date.now());
   const items = S.porSemaforo(d.items.filter((i) => i.texto.trim()));
   const total = S.suma(items);
   const crearNuevo = () => {
     const nd = S.nuevoDiag(a.id);
     go(`/auto/${a.id}/diagnostico/${nd.id}`, { replace: true });
+  };
+  const editar = () => {
+    diagEditable = d.id;
+    refrescar();
   };
   const cabeza = h(
     'div',
@@ -1913,33 +1840,16 @@ function diagnosticoCerrado(d, a) {
       h(
         'div',
         { class: 'sec-tit' },
-        h('h2', null, esHoy ? 'Diagnóstico de hoy' : `Diagnóstico del ${S.fmtFecha(d.fecha)}`),
+        h('h2', null, 'Diagnóstico'),
         h('small', null, [S.fmtFecha(d.fecha, true), d.km ? `${S.fmtKm(d.km)} km` : null].filter(Boolean).join(' · ')),
       ),
+      h('button', { class: 'lapiz', type: 'button', 'aria-label': 'Editar diagnóstico', title: 'Editar diagnóstico', onclick: editar }, icon('edit')),
     ),
     h(
-      'div',
-      { class: 'cerrado' },
-      h('span', { class: 'cerrado-ic', 'aria-hidden': 'true' }, icon('check')),
-      h(
-        'span',
-        { class: 'cerrado-txt' },
-        h('b', null, 'Diagnóstico cerrado'),
-        h('small', null, `Enviado ${d.enviadoPor === 'email' ? 'por email' : 'por WhatsApp'} el ${S.fmtFecha(d.enviado)}`),
-      ),
-      h(
-        'button',
-        {
-          class: 'btn btn-gris btn-sm',
-          type: 'button',
-          onclick: () => {
-            diagEditable = d.id;
-            refrescar();
-          },
-        },
-        icon('edit'),
-        'Editar',
-      ),
+      'p',
+      { class: 'enviado-linea' },
+      icon('check'),
+      `Enviado ${d.enviadoPor === 'email' ? 'por email' : 'por WhatsApp'} el ${S.fmtFecha(d.enviado)}`,
     ),
     h('button', { class: 'btn btn-gris block', type: 'button', onclick: crearNuevo }, icon('add'), 'Crear diagnóstico nuevo'),
   );
@@ -1959,7 +1869,7 @@ function diagnosticoCerrado(d, a) {
             h(
               'div',
               { class: 'item' },
-              h('span', { class: 'chip', 'data-estado': it.estado }, h('i', { class: 'dot' }), h('span', null, S.ESTADO_LABEL[it.estado])),
+              h('span', { class: 'chip', 'data-estado': it.estado }, S.ESTADO_LABEL[it.estado]),
               h(
                 'div',
                 { class: 'item-cuerpo' },
@@ -1992,12 +1902,20 @@ function diagnosticoCerrado(d, a) {
     h(
       'div',
       { class: 'envio-botones' },
-      h('button', { class: 'btn btn-gris', type: 'button', onclick: () => enviar(d, esCompu.matches ? formatoPrevia : 'png') }, icon('wa'), 'Enviar de nuevo'),
+      h('button', { class: 'btn btn-wa', type: 'button', onclick: () => enviar(d, esCompu.matches ? formatoPrevia : 'png') }, icon('wa'), 'Enviar de nuevo'),
+      botonMail(d),
     ),
-    h('button', { class: 'envio-email', type: 'button', onclick: () => enviarPorEmail(d) }, icon('mail'), 'Enviar por email'),
   );
   return { cuerpo: [cabeza, cuerpo], abajo, clase: 'editor cerrado-diag' };
 }
+
+// El botón redondo del email, al lado del de WhatsApp.
+const botonMail = (d) =>
+  h(
+    'button',
+    { class: 'btn-circulo envio-mail', type: 'button', 'aria-label': 'Enviar por email', title: 'Enviar por email', onclick: () => enviarPorEmail(d) },
+    icon('mail'),
+  );
 
 // Segunda opción de envío: un mail al cliente con el detalle (en la compu, además, baja el PDF para adjuntarlo).
 function enviarPorEmail(d) {
@@ -2156,24 +2074,23 @@ function vehiculo(id, tab, diagId) {
   const terminado = !enCurso && estado?.hechos > 0 && S.vigente(estado.d);
   // Al entrar se ve lo que toca hacer ahora: el diagnóstico para enviar o los arreglos.
   // Queda en la dirección, así no cambia sola al marcar el último arreglo.
-  if (!tab || tab === 'resumen' || tab === 'historial') {
+  if (tab === 'historial') tab = 'resumen';
+  if (!tab) {
     tab = estado?.paso === 'enviar' ? 'diagnostico' : enCurso || terminado ? 'reparacion' : 'resumen';
-    if (tab !== 'resumen') {
-      rutaActual = `/auto/${a.id}/${tab}`;
-      history.replaceState(history.state, '', '#' + rutaActual);
-    }
+    rutaActual = `/auto/${a.id}/${tab}`;
+    history.replaceState(history.state, '', '#' + rutaActual);
   }
   const partes =
     tab === 'diagnostico' ? seccionDiagnostico(a, diagId) : tab === 'reparacion' ? seccionReparacion(a, pend) : seccionResumen(a, pend);
   if (!partes) return null;
+  menuAuto = { a, tab, pend: pend.length };
   return h(
     'div',
     { class: `screen vehiculo tab-${tab} ${partes.clase || ''}` },
     cabeceraVehiculo(a, c),
-    enCurso || terminado ? pasosVehiculo(a, tab, estado) : null,
+    // En la compu las secciones van arriba; en el celular, en el menú de abajo.
+    h('nav', { class: 'veh-tabs', 'aria-label': 'Secciones del vehículo' }, botonesTabs(menuAuto)),
     partes.cuerpo,
-    // El historial clínico, siempre abajo.
-    tab === 'resumen' ? null : seccionHistorial(a).cuerpo,
     partes.abajo ? h('div', { class: 'bottombar' }, partes.abajo) : null,
   );
 }
@@ -2281,37 +2198,6 @@ function cabeceraVehiculo(a, c) {
       ),
     ),
   ];
-}
-
-// Los tres pasos del trabajo: dónde está el vehículo y qué sigue. Tocando uno se ve esa parte.
-function pasosVehiculo(a, tab, { paso, d, hechos, total }) {
-  // Con todo hecho, los tres pasos quedan tildados.
-  const actual = S.EN_CURSO.includes(paso) ? S.EN_CURSO.indexOf(paso) : 3;
-  const n = d.items.filter((i) => i.texto.trim()).length;
-  const pasos = [
-    ['Diagnóstico', n === 1 ? '1 falla' : `${n} fallas`, 'diagnostico'],
-    ['Presupuesto', d.enviado ? `Enviado ${S.fmtFecha(d.enviado)}` : 'Sin enviar', 'diagnostico'],
-    ['Reparación', total && actual > 0 ? `${hechos} de ${total}` : '', 'reparacion'],
-  ];
-  return h(
-    'nav',
-    { class: 'veh-pasos', 'aria-label': 'Pasos del trabajo', style: `--avance:${Math.min(actual, 2) / 2}` },
-    h('span', { class: 'pasos-linea', 'aria-hidden': 'true' }),
-    pasos.map(([label, sub, v], i) =>
-      h(
-        'button',
-        {
-          type: 'button',
-          class: i < actual ? 'hecho' : i === actual ? 'actual' : '',
-          'aria-current': i === actual ? 'step' : null,
-          onclick: () => (tab === v ? scrollTo({ top: 0, behavior: 'smooth' }) : go(`/auto/${a.id}/${v}`, { replace: true })),
-        },
-        h('span', { class: 'paso-num' }, i < actual ? icon('check') : String(i + 1)),
-        h('b', null, label),
-        h('small', null, sub || '\u00a0'),
-      ),
-    ),
-  );
 }
 
 function seccionDiagnostico(a, diagId) {

@@ -1,5 +1,5 @@
 // Funciona sin señal: primero la red, si no hay, lo guardado.
-const CACHE = 'gianre-v28';
+const CACHE = 'gianre-v29';
 const BASE = [
   './',
   './index.html',
