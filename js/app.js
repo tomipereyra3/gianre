@@ -284,9 +284,9 @@ function marcarSeccion(botones) {
 // En el inicio no hay menú: la lista de autos y el botón redondo para agregar.
 
 const TABS_AUTO = [
+  ['resumen', 'history', 'Resumen'],
   ['diagnostico', 'clipboard', 'Diagnóstico'],
   ['reparacion', 'wrench', 'Reparación'],
-  ['resumen', 'history', 'Resumen'],
 ];
 // Lo deja armado la pantalla del auto: { a, tab, pend }.
 let menuAuto = null;
@@ -2068,15 +2068,11 @@ function vehiculo(id, tab, diagId) {
   if (!a) return null;
   const c = S.getCliente(a.clienteId);
   const pend = S.pendientesAuto(a.id);
-  const estado = S.pasoAuto(a.id);
-  const enCurso = S.EN_CURSO.includes(estado?.paso);
-  // Terminado hace poco: todo lo del último diagnóstico está hecho (falta mandar el resumen).
-  const terminado = !enCurso && estado?.hechos > 0 && S.vigente(estado.d);
-  // Al entrar se ve lo que toca hacer ahora: el diagnóstico para enviar o los arreglos.
-  // Queda en la dirección, así no cambia sola al marcar el último arreglo.
+  // Al entrar a un auto que ya existía se ve el Resumen. Un auto recién creado
+  // entra directo al Diagnóstico (lo manda "Nuevo diagnóstico"); al salir y volver, Resumen.
   if (tab === 'historial') tab = 'resumen';
   if (!tab) {
-    tab = estado?.paso === 'enviar' ? 'diagnostico' : enCurso || terminado ? 'reparacion' : 'resumen';
+    tab = 'resumen';
     rutaActual = `/auto/${a.id}/${tab}`;
     history.replaceState(history.state, '', '#' + rutaActual);
   }
