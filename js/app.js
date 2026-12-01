@@ -1912,7 +1912,7 @@ function diagnosticoCerrado(d, a) {
   return { cuerpo: [cabeza, cuerpo], abajo, clase: 'editor cerrado-diag' };
 }
 
-// En Diagnóstico no está el encabezado del auto: la flecha para volver va al lado del título.
+// En Diagnóstico y Reparación no está el encabezado del auto: la flecha para volver va al lado del título.
 const volverDiag = () => iconBtn('back', 'Volver', () => volver(seccionBase), 'volver-diag');
 
 // El botón redondo del email, al lado del de WhatsApp.
@@ -2088,9 +2088,9 @@ function vehiculo(id, tab, diagId) {
   menuAuto = { a, tab, pend: pend.length };
   return h(
     'div',
-    { class: `screen vehiculo tab-${tab} ${partes.clase || ''}` },
-    // Los datos del auto (patente, modelo, cliente, km y contacto) no van en Diagnóstico.
-    tab === 'diagnostico' ? null : cabeceraVehiculo(a, c),
+    { class: `screen vehiculo tab-${tab}${tab === 'resumen' ? '' : ' sin-cabecera'} ${partes.clase || ''}` },
+    // Los datos del auto (patente, modelo, cliente, km y contacto) van solo en Resumen.
+    tab === 'resumen' ? cabeceraVehiculo(a, c) : null,
     // En la compu las secciones van arriba; en el celular, en el menú de abajo.
     h('nav', { class: 'veh-tabs', 'aria-label': 'Secciones del vehículo' }, botonesTabs(menuAuto)),
     partes.cuerpo,
@@ -2312,6 +2312,7 @@ function seccionReparacion(a, pend) {
   const cuerpo = h(
     'div',
     { class: 'sec' },
+    h('div', { class: 'sec-head' }, volverDiag(), h('div', { class: 'sec-tit' }, h('h2', null, 'Reparación'))),
     h(
       'div',
       { class: 'sec-head' },
@@ -2373,7 +2374,7 @@ function seccionReparacion(a, pend) {
             ? h(
                 'div',
                 { class: 'envio-botones' },
-                h('button', { class: 'btn btn-primary', type: 'button', onclick: () => enviarResumen(a) }, icon('wa'), 'Enviar resumen de lo arreglado'),
+                h('button', { class: 'btn btn-wa', type: 'button', onclick: () => enviarResumen(a) }, icon('wa'), 'Enviar resumen de lo arreglado'),
               )
             : null,
         )

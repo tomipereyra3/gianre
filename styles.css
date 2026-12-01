@@ -3919,17 +3919,24 @@ body.teclado .fab {
   box-shadow: 0 0 0 2px #161616;
 }
 
-/* Diagnóstico sin encabezado del auto: arranca debajo de la hora y la batería. */
-.screen.vehiculo.tab-diagnostico {
+/* Diagnóstico y Reparación sin encabezado del auto: arrancan debajo de la hora y la batería. */
+.screen.vehiculo.sin-cabecera {
   padding-top: calc(14px + env(safe-area-inset-top));
 }
 
-.tab-diagnostico .sec-head {
+.sin-cabecera .sec-head:has(> .volver-diag) {
   justify-content: flex-start;
 }
 
-.tab-diagnostico .sec-tit {
+.sin-cabecera .sec-head > .volver-diag + .sec-tit {
   flex: 1;
+}
+
+.sin-cabecera .sec-tit h2 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 
 .volver-diag {
