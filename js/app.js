@@ -227,7 +227,8 @@ function sombraBarra() {
   document.querySelector('.screen > .bar, .screen > .search')?.classList.toggle('scrolled', scrollY > 4);
   // Vehículo: al bajar, el encabezado grande se va y queda una barra chica arriba.
   const veh = document.querySelector('.screen.vehiculo');
-  if (veh) {
+  // (En Diagnóstico no hay encabezado del auto, así que no hay barra chica.)
+  if (veh?.querySelector('.veh-top')) {
     const mini = veh.querySelector('.veh-mini');
     const arriba = veh.querySelector('.veh-top')?.getBoundingClientRect().bottom ?? 0;
     const chico = scrollY > 4 && arriba <= (mini?.offsetHeight || 0) + 1;
@@ -1754,6 +1755,7 @@ function editorPartes(d, a) {
     h(
       'div',
       { class: 'sec-head' },
+      volverDiag(),
       h(
         'div',
         { class: 'sec-tit' },
@@ -1837,11 +1839,12 @@ function diagnosticoCerrado(d, a) {
     h(
       'div',
       { class: 'sec-head' },
+      volverDiag(),
       h(
         'div',
         { class: 'sec-tit' },
         h('h2', null, 'Diagnóstico'),
-        h('small', null, [S.fmtFecha(d.fecha, true), d.km ? `${S.fmtKm(d.km)} km` : null].filter(Boolean).join(' · ')),
+        h('small', null, S.fmtFecha(d.fecha, true)),
       ),
       h('button', { class: 'lapiz', type: 'button', 'aria-label': 'Editar diagnóstico', title: 'Editar diagnóstico', onclick: editar }, icon('edit')),
     ),
@@ -1908,6 +1911,9 @@ function diagnosticoCerrado(d, a) {
   );
   return { cuerpo: [cabeza, cuerpo], abajo, clase: 'editor cerrado-diag' };
 }
+
+// En Diagnóstico no está el encabezado del auto: la flecha para volver va al lado del título.
+const volverDiag = () => iconBtn('back', 'Volver', () => volver(seccionBase), 'volver-diag');
 
 // El botón redondo del email, al lado del de WhatsApp.
 const botonMail = (d) =>
@@ -2083,7 +2089,8 @@ function vehiculo(id, tab, diagId) {
   return h(
     'div',
     { class: `screen vehiculo tab-${tab} ${partes.clase || ''}` },
-    cabeceraVehiculo(a, c),
+    // Los datos del auto (patente, modelo, cliente, km y contacto) no van en Diagnóstico.
+    tab === 'diagnostico' ? null : cabeceraVehiculo(a, c),
     // En la compu las secciones van arriba; en el celular, en el menú de abajo.
     h('nav', { class: 'veh-tabs', 'aria-label': 'Secciones del vehículo' }, botonesTabs(menuAuto)),
     partes.cuerpo,

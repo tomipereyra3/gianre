@@ -3919,6 +3919,23 @@ body.teclado .fab {
   box-shadow: 0 0 0 2px #161616;
 }
 
+/* Diagnóstico sin encabezado del auto: arranca debajo de la hora y la batería. */
+.screen.vehiculo.tab-diagnostico {
+  padding-top: calc(14px + env(safe-area-inset-top));
+}
+
+.tab-diagnostico .sec-head {
+  justify-content: flex-start;
+}
+
+.tab-diagnostico .sec-tit {
+  flex: 1;
+}
+
+.volver-diag {
+  margin-left: -4px;
+}
+
 /* En el celular las secciones van abajo; arriba solo en la compu. */
 .veh-tabs {
   display: none;
