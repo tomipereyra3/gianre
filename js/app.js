@@ -534,7 +534,7 @@ function pasosEmail(contenedor, alTerminar) {
       value: email,
     });
     const boton = h('button', { class: 'btn btn-primary block', type: 'button' }, 'Entrar');
-    // TEMPORAL (para probar): se entra solo con el email. Si la cuenta ya tiene
+    // Se entra solo con el email. Si la cuenta ya tiene
     // código (la del taller real), se manda el código como siempre.
     const enviar = async () => {
       const t = campo.value.trim();

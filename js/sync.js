@@ -196,7 +196,7 @@ export async function entrarConSesion(token, email = emailDelToken(token)) {
   await usarClave(clave, null);
 }
 
-// TEMPORAL (para probar): entrar solo con el email, sin código.
+// Entrar solo con el email, sin código.
 // Las cuentas que ya entraron con el código del mail lo siguen pidiendo (error con requiereCodigo).
 export async function entrarSoloEmail(email, alAceptar) {
   let clave;
