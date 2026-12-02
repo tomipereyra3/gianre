@@ -125,21 +125,9 @@ export async function pedirCodigo() {
   return rpc('gianre_codigo', { p_clave: S.sync.clave });
 }
 
-// Código de recuperación del taller (16 letras, no vence). Se guarda acá para
-// poder mostrarlo sin señal. renovar = true lo cambia y el anterior deja de servir.
-export async function pedirRecuperacion(renovar = false) {
-  if (!renovar && S.sync.recuperacion) return S.sync.recuperacion;
-  await sincronizar();
-  if (!S.sync.clave) throw new Error('sin clave');
-  const codigo = await rpc('gianre_recuperacion', { p_clave: S.sync.clave, p_renovar: renovar });
-  S.sync.recuperacion = codigo;
-  S.guardarMeta();
-  return codigo;
-}
-
 // Este dispositivo pasa a usar los datos de otro taller (por código o por email).
 // Lo que ya tenía cargado se suma; el nombre y logo del taller vienen del otro.
-async function usarClave(clave, recuperacion = null) {
+async function usarClave(clave) {
   generacion++;
   while (enCurso) {
     try {
@@ -148,7 +136,7 @@ async function usarClave(clave, recuperacion = null) {
   }
   S.sync.clave = clave;
   S.sync.version = 0;
-  S.sync.recuperacion = recuperacion;
+  delete S.sync.recuperacion; // de una versión anterior: ya no existe
   S.sync.sinAcceso = false;
   if (S.db.taller) S.db.taller.act = 0;
   S.marcarTodo({ menosTaller: true });
@@ -159,9 +147,7 @@ async function usarClave(clave, recuperacion = null) {
 
 export async function vincular(codigo) {
   const clave = await rpc('gianre_vincular', { p_codigo: codigo });
-  // Si entró con el código de recuperación, ese ya es el código del taller.
-  const limpio = codigo.replace(/[^a-z0-9]/gi, '').toUpperCase();
-  await usarClave(clave, limpio.length === 16 ? limpio : null);
+  await usarClave(clave);
 }
 
 // ---------- Equipo: los mecánicos se suman escaneando el QR fijo del taller.
@@ -175,18 +161,16 @@ const tipoDispositivo = () =>
 
 export async function unirse(codigo) {
   const clave = await rpc('gianre_unirse', { p_codigo: codigo, p_tipo: tipoDispositivo() });
-  await usarClave(clave, null);
+  await usarClave(clave);
 }
 
-// Con un código: el del QR del equipo (8 letras, no vence), uno de 15 minutos o el de recuperación (16).
+// Con un código de 8 letras: el del QR del equipo (no vence) o uno de 15 minutos.
 export async function entrarConCodigo(codigo) {
   const limpio = codigo.replace(/[^a-z0-9]/gi, '').toUpperCase();
-  if (limpio.length === 8) {
-    try {
-      return await unirse(limpio);
-    } catch (e) {
-      if (e.status !== 403) throw e;
-    }
+  try {
+    return await unirse(limpio);
+  } catch (e) {
+    if (e.status !== 403) throw e;
   }
   return vincular(limpio);
 }
@@ -245,7 +229,7 @@ export async function entrarConSesion(token, email = emailDelToken(token)) {
   S.guardarMeta();
   // Mismo taller: no cambia nada. Otro taller (el de la cuenta): se usan sus datos.
   if (clave === S.sync.clave) return sincronizar();
-  await usarClave(clave, null);
+  await usarClave(clave);
 }
 
 // Entrar solo con el email, sin código.
@@ -262,7 +246,7 @@ export async function entrarSoloEmail(email, alAceptar) {
   S.sync.email = email.trim().toLowerCase();
   S.guardarMeta();
   if (clave === S.sync.clave) return sincronizar();
-  await usarClave(clave, null);
+  await usarClave(clave);
 }
 
 export async function entrarConEmail(email, codigo, alVerificar) {

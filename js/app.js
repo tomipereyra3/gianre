@@ -1005,7 +1005,7 @@ function tengoCodigo() {
       foco: true,
       onSubmit: async () => {
         const c = campo.value.replace(/[^a-z0-9]/gi, '');
-        if (c.length !== 8 && c.length !== 16) return sacudir(campo);
+        if (c.length !== 8) return sacudir(campo);
         boton.disabled = true;
         fill(boton, 'Conectando…');
         try {
@@ -1109,7 +1109,7 @@ function codigoDelQR(texto) {
   const m = String(texto).match(/#\/(?:unirse|vincular)\/([A-Za-z0-9]+)/);
   if (m) return m[1];
   const limpio = String(texto).replace(/[\s-]/g, '');
-  return /^([A-Za-z0-9]{8}|[A-Za-z0-9]{16})$/.test(limpio) ? limpio : null;
+  return /^[A-Za-z0-9]{8}$/.test(limpio) ? limpio : null;
 }
 
 function escaner() {
@@ -1232,7 +1232,7 @@ function escaner() {
           onsubmit: (e) => {
             e.preventDefault();
             const c = campo.value.replace(/[^a-z0-9]/gi, '');
-            if (c.length !== 8 && c.length !== 16) return sacudir(campo);
+            if (c.length !== 8) return sacudir(campo);
             entrar(c);
           },
         },
