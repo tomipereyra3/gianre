@@ -1,7 +1,7 @@
 // Microsoft Clarity: graba cómo se usa la app para poder mejorarla.
 // Todo el texto y las imágenes van tapados (data-clarity-mask en index.html): se ven los toques
 // y las pantallas, nunca patentes, clientes, precios ni fotos.
-const PROYECTO = ''; // número del proyecto en clarity.microsoft.com (vacío = apagado)
+const PROYECTO = 'zmr1qql9bq'; // proyecto "Gianre" en clarity.microsoft.com (vacío = apagado)
 const SITIO = 'gianre.vercel.app';
 
 // Direcciones con algo secreto: el código del taller o la sesión que vuelve del mail.
