@@ -1,5 +1,5 @@
 // Funciona sin señal: primero la red, si no hay, lo guardado.
-const CACHE = 'gianre-v33';
+const CACHE = 'gianre-v37';
 const BASE = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const BASE = [
   './js/ui.js',
   './js/report.js',
   './js/sync.js',
+  './js/clarity.js',
   './manifest.webmanifest',
   './icon.svg',
   './logo-gianre.svg',
@@ -29,6 +30,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || !req.url.startsWith('http')) return;
+  // Clarity no se guarda: no hace falta sin señal.
+  if (/(^|\.)(clarity\.ms|bing\.com)$/.test(new URL(req.url).hostname)) return;
   // Archivos propios: siempre se revalidan, así cada cambio llega al toque.
   const propio = new URL(req.url).origin === self.location.origin;
   e.respondWith(

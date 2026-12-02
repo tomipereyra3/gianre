@@ -500,6 +500,16 @@ textarea:focus-visible {
   transform: scale(0.96);
 }
 
+/* Celular chico: si el texto del botón no entra en una línea, pasa a dos adentro del botón. */
+@media (max-width: 359px) {
+  .btn {
+    padding: 0 18px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.15;
+  }
+}
+
 .btn .icon {
   width: 22px;
   height: 22px;
@@ -599,9 +609,10 @@ textarea:focus-visible {
 
 .envio-total {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 2px 12px;
   padding: 0 4px;
   font-size: 15px;
   color: var(--muted);
@@ -609,6 +620,11 @@ textarea:focus-visible {
 
 .envio-total > * {
   white-space: nowrap;
+}
+
+/* Si el total no entra al lado (celular chico o un número largo), baja y queda a la derecha. */
+.envio-total > :last-child {
+  margin-left: auto;
 }
 
 .envio-total b {
@@ -800,19 +816,20 @@ input::-webkit-calendar-picker-indicator {
 
 /* ---------- Inicio */
 
-/* Franja de vidrio detrás de la hora y la batería: el buscador pegado arriba no queda debajo. */
-.screen.inicio::before {
-  content: '';
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 11;
-  height: env(safe-area-inset-top);
-  background: rgba(15, 15, 15, 0.6);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
-  pointer-events: none;
+/* Franja sólida detrás de la hora y la batería (sin desenfoque): la lista no se ve debajo al bajar.
+   Solo en celular: en la compu el resplandor de arriba le pisa la altura y tapaba toda la pantalla. */
+@media (max-width: 1023px) {
+  .screen.inicio::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 11;
+    height: env(safe-area-inset-top);
+    background: var(--bg);
+    pointer-events: none;
+  }
 }
 
 .home-head {
@@ -1655,7 +1672,10 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .precio {
+  /* Hasta 140 de ancho; en un celular angosto se achica para no meterse encima de la ✕. */
+  flex: 0 1 140px;
   width: 140px;
+  min-width: 0;
   height: 40px;
   padding: 0 14px;
   border: 0;
@@ -1669,6 +1689,35 @@ input::-webkit-calendar-picker-indicator {
 
 .precio:focus {
   box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* Celular angosto (muchos Android): prioridad más angosta para que el texto y el precio tengan lugar. */
+@media (max-width: 399px) {
+  .item,
+  .add {
+    gap: 10px;
+    padding-left: 12px;
+  }
+
+  .chip {
+    width: 98px;
+    font-size: 12.5px;
+  }
+
+  .add .plus {
+    width: 98px;
+  }
+
+  .precio {
+    padding: 0 12px;
+  }
+}
+
+@media (max-width: 359px) {
+  .precio {
+    padding: 0 8px;
+    font-size: 14px;
+  }
 }
 
 .res-tag {
@@ -2063,16 +2112,24 @@ input::-webkit-calendar-picker-indicator {
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 
 .hero p {
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .acciones {
   display: flex;
   gap: 10px;
   margin-top: 16px;
+}
+
+/* WhatsApp, Llamar y Email no entran en una fila en el celular: pasan abajo, centrados. */
+.hero .acciones {
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 .hero .acciones .btn {
@@ -2948,6 +3005,7 @@ body.teclado .menu-app {
 }
 
 .veh-cliente {
+  overflow-wrap: anywhere;
   font-weight: 600;
   color: var(--text-2);
   text-decoration: underline;
@@ -3066,6 +3124,7 @@ body.teclado .menu-app {
   font-size: 15px;
   font-weight: 600;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .pend-texto small {
@@ -3348,13 +3407,20 @@ body.teclado .menu-app {
   color: var(--accent);
 }
 
-/* ---------- Encabezado transparente: se ve el contenido detrás */
+/* ---------- Encabezado sin desenfoque: quieto es transparente (se ve el resplandor);
+   al bajar se pone sólido, así lo que pasa por debajo no se ve borroso. */
 
 .bar,
 .search {
-  background: rgba(15, 15, 15, 0.6);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
+  background: transparent;
+  transition:
+    box-shadow 0.2s,
+    background-color 0.2s;
+}
+
+.bar.scrolled,
+.search.scrolled {
+  background: var(--bg);
 }
 
 .bar .icon-btn {
@@ -3773,6 +3839,10 @@ h2.sec-sub {
   color: var(--muted);
 }
 
+.nota-cerrada p {
+  overflow-wrap: anywhere;
+}
+
 .editando {
   display: flex;
   align-items: center;
@@ -3851,6 +3921,9 @@ h2.sec-sub {
 .home-logo {
   display: block;
   width: 132px;
+  /* En un celular chico se achica para que entren "Instalar app" y Ajustes. */
+  flex: 0 1 auto;
+  min-width: 0;
   height: auto;
   margin-right: auto;
 }
@@ -3957,6 +4030,14 @@ body.teclado .fab {
   line-height: 1.15;
 }
 
+/* Celular chico: el título entra entero al lado de la flecha y de "Sin enviar". */
+@media (max-width: 359px) {
+  .sin-cabecera .sec-tit h2,
+  .editor .sec-tit h2 {
+    font-size: 24px;
+  }
+}
+
 .editor .sec-tit small {
   font-size: 14px;
   color: var(--muted);
@@ -3993,8 +4074,10 @@ body.teclado .fab {
   height: 17px;
 }
 
+/* Fila de solo lectura: el precio va al lado del texto si entra; si el texto es largo,
+   baja a la línea de abajo, a la derecha. Nunca se encima. */
 .items.solo-lectura .item {
-  align-items: center;
+  align-items: flex-start;
   min-height: 50px;
   gap: 12px;
   padding: 0 16px 0 12px;
@@ -4004,7 +4087,7 @@ body.teclado .fab {
   width: auto;
   min-width: 96px;
   height: 28px;
-  margin: 0;
+  margin: 11px 0 0;
   padding: 0 10px;
   font-size: 12.5px;
   font-weight: 600;
@@ -4012,18 +4095,29 @@ body.teclado .fab {
 
 .items.solo-lectura .item-cuerpo {
   flex-direction: row;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 15px 0;
 }
 
 .items.solo-lectura .item-texto {
+  flex: 1 1 auto;
   font-size: 15px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .items.solo-lectura .item-precio {
+  order: 2;
+  margin-left: auto;
   font-size: 15px;
+  white-space: nowrap;
+}
+
+.items.solo-lectura .res-tag {
+  order: 1;
+  margin: 0;
 }
 
 .envio-botones .envio-mail {
@@ -4745,4 +4839,134 @@ body.teclado .fab {
     left: calc(50% + var(--lat-w) / 2);
     bottom: 32px;
   }
+}
+
+/* ---------- Iniciar sesión: el logo arriba */
+.bienvenida-logo {
+  display: block;
+  width: 150px;
+  height: auto;
+}
+
+/* ---------- Escanear el QR del taller */
+.escaner::before {
+  display: none;
+}
+
+.escaner-body {
+  width: 100%;
+  max-width: 380px;
+  margin: 0 auto;
+  padding: 4px 24px calc(28px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.escaner-body h1 {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.escaner-caja {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  margin-top: 22px;
+  border-radius: 28px;
+  overflow: hidden;
+  background: #050505;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.escaner-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.escaner-caja.lista .escaner-video {
+  opacity: 1;
+}
+
+.escaner-marco {
+  position: absolute;
+  inset: 18%;
+  border-radius: 22px;
+  box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.32), inset 0 0 0 3px var(--accent);
+}
+
+.escaner-caja.sin-camara {
+  display: none;
+}
+
+.escaner-estado {
+  margin-top: 14px;
+  min-height: 1.45em;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.escaner-codigo {
+  width: 100%;
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.escaner-codigo .hint {
+  margin: 0;
+}
+
+.escaner-codigo .input.big {
+  text-align: center;
+}
+
+/* ---------- Equipo del taller (Ajustes) */
+.miembro .row-main {
+  text-align: left;
+  color: inherit;
+}
+
+button.row-main {
+  cursor: pointer;
+}
+
+.miembro .btn-text {
+  flex: none;
+}
+
+.avatar.yo {
+  background: var(--accent);
+  color: #121212;
+}
+
+.avatar.mecanico {
+  background: #23402f;
+  color: #6fdc9c;
+}
+
+.equipo-sumar {
+  margin-top: 12px;
+}
+
+.codigo-label {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.vincular-texto {
+  max-width: 300px;
+  margin-bottom: 8px;
+  font-size: 15px;
+  color: var(--muted);
 }

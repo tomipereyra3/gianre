@@ -16,6 +16,7 @@ async function rpc(fn, args = {}) {
   if (!r.ok) {
     const e = new Error(`${fn}: ${r.status}`);
     e.status = r.status;
+    e.codigo = (await r.json().catch(() => null))?.code || '';
     throw e;
   }
   // Las funciones que no devuelven nada responden 204, sin cuerpo.
@@ -24,6 +25,7 @@ async function rpc(fn, args = {}) {
 }
 
 // 'apagado' (todavía no hay taller) · 'ok' · 'subiendo' · 'sin-conexion' · 'error'
+// · 'sin-acceso' (al dispositivo lo quitaron del taller: hay que volver a iniciar sesión)
 export let estado = 'apagado';
 const oyentes = new Set();
 export const alCambiarEstado = (fn) => oyentes.add(fn);
@@ -47,6 +49,10 @@ export function programar(ms = 1500) {
 
 export function sincronizar() {
   if (!S.db.taller && !S.sync.clave) return Promise.resolve();
+  if (S.sync.sinAcceso) {
+    poner('sin-acceso');
+    return Promise.resolve();
+  }
   if (enCurso) {
     otraVez = true;
     return enCurso;
@@ -76,6 +82,15 @@ export function sincronizar() {
       poner(Object.keys(S.sync.sucios).length ? 'subiendo' : 'ok');
       if (trajo) alTraer?.();
     } catch (e) {
+      // La clave ya no sirve: el dueño quitó este dispositivo del taller.
+      // Lo cargado queda en el equipo; se sube al volver a iniciar sesión.
+      // (28000 lo dice la base; un 403 de una red bloqueada no cuenta.)
+      if (e.status === 403 && e.codigo === '28000' && S.sync.clave && mia === generacion) {
+        S.sync.sinAcceso = true;
+        S.guardarMeta();
+        poner('sin-acceso');
+        return;
+      }
       poner(navigator.onLine === false || !e.status ? 'sin-conexion' : 'error');
     } finally {
       enCurso = null;
@@ -100,7 +115,7 @@ export function iniciar(onTraer) {
     if (!document.hidden) sincronizar();
   }, 20000);
   // Si se abrió con un link de vinculación, primero se vincula.
-  if (!location.hash.startsWith('#/vincular/')) sincronizar().then(renovarAvisos);
+  if (!/^#\/(vincular|unirse)\//.test(location.hash)) sincronizar().then(renovarAvisos);
 }
 
 // Código corto para sumar otro dispositivo (vence a los 15 minutos).
@@ -134,6 +149,7 @@ async function usarClave(clave, recuperacion = null) {
   S.sync.clave = clave;
   S.sync.version = 0;
   S.sync.recuperacion = recuperacion;
+  S.sync.sinAcceso = false;
   if (S.db.taller) S.db.taller.act = 0;
   S.marcarTodo({ menosTaller: true });
   await sincronizar();
@@ -147,6 +163,42 @@ export async function vincular(codigo) {
   const limpio = codigo.replace(/[^a-z0-9]/gi, '').toUpperCase();
   await usarClave(clave, limpio.length === 16 ? limpio : null);
 }
+
+// ---------- Equipo: los mecánicos se suman escaneando el QR fijo del taller.
+
+const tipoDispositivo = () =>
+  /Android/i.test(navigator.userAgent)
+    ? 'android'
+    : /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+      ? 'iphone'
+      : 'compu';
+
+export async function unirse(codigo) {
+  const clave = await rpc('gianre_unirse', { p_codigo: codigo, p_tipo: tipoDispositivo() });
+  await usarClave(clave, null);
+}
+
+// Con un código: el del QR del equipo (8 letras, no vence), uno de 15 minutos o el de recuperación (16).
+export async function entrarConCodigo(codigo) {
+  const limpio = codigo.replace(/[^a-z0-9]/gi, '').toUpperCase();
+  if (limpio.length === 8) {
+    try {
+      return await unirse(limpio);
+    } catch (e) {
+      if (e.status !== 403) throw e;
+    }
+  }
+  return vincular(limpio);
+}
+
+// Quiénes están conectados, el rol de este dispositivo ('dueño' o 'mecanico') y su id.
+export function equipo() {
+  if (!S.sync.clave) return Promise.reject(new Error('sin clave'));
+  return rpc('gianre_equipo', { p_clave: S.sync.clave });
+}
+export const codigoEquipo = () => rpc('gianre_codigo_equipo', { p_clave: S.sync.clave });
+export const nombrarDispositivo = (id, nombre) => rpc('gianre_nombrar_dispositivo', { p_clave: S.sync.clave, p_id: id, p_nombre: nombre });
+export const quitarDispositivo = (id) => rpc('gianre_quitar_dispositivo', { p_clave: S.sync.clave, p_id: id });
 
 // ---------- Cuenta con email: se pide un código de 6 números y con él se entra desde cualquier dispositivo.
 

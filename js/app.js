@@ -1,7 +1,8 @@
 import * as S from './store.js';
 import { h, fill, icon, plate, avatar, field, input, autosize, snack, cerrarSnackViejo } from './ui.js';
-import { dibujarReporte, dibujarPDF, archivoPNG, archivoPDF, FUENTES } from './report.js';
+import { dibujarImagenes, dibujarPDF, archivoPNG, archivoPDF, FUENTES } from './report.js';
 import * as Sync from './sync.js';
+import { iniciarClarity } from './clarity.js';
 
 const app = document.getElementById('app');
 
@@ -114,9 +115,11 @@ function render({ pop = false, mantener = false, nav = pop ? 'atras' : null } = 
   if (rutaActual === '/' || rutaActual === '/vehiculos') seccionBase = '/';
   menuAuto = null;
   let el = null;
-  const v = rutaActual.match(/^\/vincular\/(\w+)$/);
-  if (v) el = vinculando(v[1]);
-  else if (!S.db.taller) el = bienvenida();
+  const v = rutaActual.match(/^\/(vincular|unirse)\/(\w+)$/);
+  // Sin taller, o si quitaron este dispositivo del taller: iniciar sesión.
+  const sinTaller = !S.db.taller || S.sync.sinAcceso;
+  if (v) el = vinculando(v[2], v[1] === 'unirse');
+  else if (sinTaller) el = rutaActual === '/escanear' ? escaner() : bienvenida();
   else {
     for (const [re, fn] of rutas) {
       const m = rutaActual.match(re);
@@ -128,8 +131,8 @@ function render({ pop = false, mantener = false, nav = pop ? 'atras' : null } = 
   }
   if (!el) return go('/', { replace: true });
   const menus = () => {
-    pintarLateral(!v && !!S.db.taller);
-    pintarMenu(!v && S.db.taller ? menuAuto : null);
+    pintarLateral(!v && !sinTaller);
+    pintarMenu(!v && !sinTaller ? menuAuto : null);
   };
   // Lo que quedó de una animación anterior se va ya.
   for (const s of app.querySelectorAll('.screen.sale')) s.remove();
@@ -262,7 +265,7 @@ function pintarLateral(visible) {
         'div',
         { class: 'lat-pie' },
         estadoNube(),
-        h('button', { class: 'btn btn-gris btn-sm block', type: 'button', onclick: vincularOtro }, icon('qr'), 'Conectar otro dispositivo'),
+        h('button', { class: 'btn btn-gris btn-sm block', type: 'button', onclick: sumarMecanico }, icon('qr'), 'Sumar un mecánico'),
       ),
     );
     app.before(lateral);
@@ -333,6 +336,21 @@ function pintarMenu(m) {
 const bar = (...kids) => h('header', { class: 'bar' }, ...kids);
 const iconBtn = (name, label, onclick, cls = '') =>
   h('button', { class: `icon-btn ${cls}`, type: 'button', 'aria-label': label, title: label, onclick }, icon(name));
+// Links con datos privados (teléfono, email o el código del taller): van como botón,
+// así la dirección no queda escrita en la página y Clarity no la puede grabar.
+const enlace = (url, attrs, ...kids) =>
+  h(
+    'button',
+    {
+      type: 'button',
+      ...attrs,
+      onclick: () => {
+        if (url.startsWith('http')) window.open(url, '_blank', 'noopener');
+        else location.href = url;
+      },
+    },
+    ...kids,
+  );
 const backBtn = (fallback) => iconBtn('back', 'Volver', () => volver(fallback));
 // Ocupa el lugar del botón que falta, así el título queda al centro.
 const hueco = () => h('span', { class: 'icon-btn hueco', 'aria-hidden': 'true' });
@@ -419,26 +437,34 @@ function filaAuto(a, c, cuando, onclick, cls = '') {
   );
 }
 
-// ---------- Bienvenida
+// ---------- Bienvenida: iniciar sesión con el QR del taller o con el email.
+// Un email nuevo crea el taller y ahí se pide el nombre (un solo dato).
 
-// Un solo dato, una sola vez: el nombre que encabeza cada diagnóstico.
-let sinEmail = false;
+let conEmail = false;
 
-function bienvenida() {
-  // Con cuenta pero sin datos del taller (cuenta nueva) o sin email: se pide el nombre.
-  if (S.sync.clave || sinEmail) return pasoNombre();
-  const pasos = h('div', { class: 'bienvenida-pasos' });
-  pasosEmail(pasos, () => {
-    history.replaceState({ depth: 0 }, '', '#/');
-    render();
-  });
-  return h(
+const pantallaInicio = (...kids) =>
+  h(
     'div',
     { class: 'screen bienvenida' },
     h(
       'div',
       { class: 'bienvenida-body' },
-      h('span', { class: 'marca-nombre' }, 'Gianre'),
+      h('img', { class: 'bienvenida-logo', src: 'logo-gianre.svg', alt: 'Gianre hnos', width: '150', height: '33' }),
+      ...kids,
+    ),
+  );
+
+function bienvenida() {
+  // Entró con un email nuevo: falta el nombre del taller.
+  if (S.sync.clave && !S.sync.sinAcceso) return pasoNombre();
+  if (conEmail) {
+    const pasos = h('div', { class: 'bienvenida-pasos' });
+    pasosEmail(pasos, () => {
+      conEmail = false;
+      history.replaceState({ depth: 0 }, '', '#/');
+      render();
+    });
+    return pantallaInicio(
       h('h1', null, 'Ingresá con tu email'),
       pasos,
       h(
@@ -447,11 +473,32 @@ function bienvenida() {
           class: 'btn-text ya-uso',
           type: 'button',
           onclick: () => {
-            sinEmail = true;
+            conEmail = false;
             render();
           },
         },
-        'Entrar sin email',
+        'Volver',
+      ),
+    );
+  }
+  return pantallaInicio(
+    h('h1', null, 'Iniciar sesión'),
+    S.sync.sinAcceso ? h('p', { class: 'lead' }, 'Este dispositivo ya no está conectado al taller. Volvé a iniciar sesión.') : null,
+    h(
+      'div',
+      { class: 'bienvenida-acciones' },
+      h('button', { class: 'btn btn-primary block', type: 'button', onclick: () => go('/escanear') }, icon('qr'), 'Escanear el QR del taller'),
+      h(
+        'button',
+        {
+          class: 'btn btn-ghost block',
+          type: 'button',
+          onclick: () => {
+            conEmail = true;
+            render();
+          },
+        },
+        'Ingresar con email',
       ),
     ),
   );
@@ -488,20 +535,6 @@ function pasoNombre() {
       h('h1', null, 'Nombre del taller'),
       nombre,
       h('button', { class: 'btn btn-primary block', type: 'button', onclick: empezar }, 'Guardar y continuar', icon('flecha')),
-      S.sync.clave
-        ? null
-        : h(
-            'button',
-            {
-              class: 'btn-text ya-uso',
-              type: 'button',
-              onclick: () => {
-                sinEmail = false;
-                render();
-              },
-            },
-            'Ingresar con email',
-          ),
     ),
   );
 }
@@ -694,6 +727,7 @@ const TEXTO_NUBE = {
   subiendo: 'Guardando en la nube…',
   'sin-conexion': 'Sin internet: se guarda cuando vuelva la señal',
   error: 'Error al guardar en la nube. Reintentando…',
+  'sin-acceso': 'Este dispositivo ya no está conectado al taller',
   apagado: 'Guardando en la nube…',
 };
 function estadoNube(cls = '') {
@@ -708,23 +742,30 @@ function estadoNube(cls = '') {
 }
 
 let vinculandoAhora = null;
-function vinculando(codigo) {
+// equipo = true: el link del QR del taller (#/unirse/CÓDIGO), el que escanean los mecánicos.
+function vinculando(codigo, equipo = false) {
   // Si la pantalla se redibuja mientras conecta, no repetir el pedido.
   if (vinculandoAhora === codigo) return esqueletoInicio();
   vinculandoAhora = codigo;
-  Sync.vincular(codigo)
+  (equipo ? Sync.entrarConCodigo(codigo) : Sync.vincular(codigo))
     .finally(() => (vinculandoAhora = null))
     .then(() => {
-      if (enSafariDeIphone()) return listoEnSafari(codigo);
+      if (!equipo && enSafariDeIphone()) return listoEnSafari(codigo);
       history.replaceState({ depth: 0 }, '', '#/');
       render();
-      snack('Dispositivo conectado. Ya tenés los mismos datos.');
+      snack(equipo ? `Iniciaste sesión en ${S.db.taller?.nombre || 'el taller'}` : 'Dispositivo conectado. Ya tenés los mismos datos.');
     })
     .catch(() => {
       app.replaceChildren(
         pantallaCentro(
           h('h1', null, 'No se pudo conectar'),
-          h('p', { class: 'lead' }, 'El código venció o no es válido. Pedí uno nuevo en el otro dispositivo.'),
+          h(
+            'p',
+            { class: 'lead' },
+            equipo
+              ? 'El QR cambió o no es válido. Pedile al dueño del taller que te lo muestre de nuevo.'
+              : 'El código venció o no es válido. Pedí uno nuevo en el otro dispositivo.',
+          ),
           h(
             'div',
             { class: 'bienvenida-acciones' },
@@ -968,11 +1009,11 @@ function tengoCodigo() {
         boton.disabled = true;
         fill(boton, 'Conectando…');
         try {
-          await Sync.vincular(c);
+          await Sync.entrarConCodigo(c);
           cerrarCapa(() => {
             history.replaceState({ depth: 0 }, '', '#/');
             render();
-            snack('Dispositivo conectado. Ya tenés los mismos datos.');
+            snack(`Iniciaste sesión en ${S.db.taller?.nombre || 'el taller'}`);
           });
         } catch {
           boton.disabled = false;
@@ -1004,33 +1045,203 @@ function dibujarQR(qrcode, texto) {
   const n = qr.getModuleCount();
   let d = '';
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', `-2 -2 ${n + 4} ${n + 4}`);
-  svg.setAttribute('class', 'qr');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Código QR para conectar otro dispositivo');
-  svg.innerHTML = `<rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#141414"/>`;
-  return svg;
+  // Como imagen (no como dibujo suelto en la página): en la grabación de Clarity queda tapado.
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#141414"/></svg>`;
+  return h('img', { class: 'qr', alt: 'Código QR para sumar un mecánico', src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` });
 }
 
-function vincularOtro() {
-  const cuerpo = h('div', { class: 'vincular' }, h('p', { class: 'hint' }, 'Generando código…'));
-  hoja('Conectar otro dispositivo', [cuerpo, h('button', { class: 'btn btn-ghost block', type: 'submit' }, 'Cerrar')], {
+// El QR del taller: no vence y sirve para todo el equipo. Solo lo ve el dueño.
+function sumarMecanico() {
+  const cuerpo = h('div', { class: 'vincular' }, h('p', { class: 'hint' }, 'Preparando el QR…'));
+  hoja('Sumar un mecánico', [cuerpo, h('button', { class: 'btn btn-ghost block', type: 'submit' }, 'Listo')], {
     onSubmit: () => cerrarCapa(),
   });
-  Promise.all([Sync.pedirCodigo(), cargarQR()])
+  Promise.all([Sync.codigoEquipo(), cargarQR()])
     .then(([codigo, qrcode]) => {
-      const link = `${location.origin}${location.pathname}#/vincular/${codigo}`;
+      const link = `${location.origin}${location.pathname}#/unirse/${codigo}`;
+      const texto = `Entrá a ${S.db.taller?.nombre || 'nuestro taller'} en Gianre: ${link}`;
       fill(
         cuerpo,
+        h('p', { class: 'vincular-texto' }, 'Escaneá este QR con el nuevo dispositivo para iniciar sesión'),
         dibujarQR(qrcode, link),
-        h('p', { class: 'vincular-paso' }, 'Escaneá con la cámara del otro celular'),
+        h('span', { class: 'codigo-label' }, 'Código (opcional)'),
         h('div', { class: 'codigo-grande' }, `${codigo.slice(0, 4)} ${codigo.slice(4)}`),
+        enlace(
+          `https://wa.me/?text=${encodeURIComponent(texto)}`,
+          { class: 'btn btn-wa block' },
+          icon('wa'),
+          'Mandarle el link por WhatsApp',
+        ),
+        h('p', { class: 'hint' }, 'El QR es válido para todo el equipo.'),
       );
     })
-    .catch(() =>
-      fill(cuerpo, h('p', { class: 'hint' }, 'Necesitás internet para conectar otro dispositivo. Probá cuando haya señal.')),
+    .catch((e) =>
+      fill(
+        cuerpo,
+        h(
+          'p',
+          { class: 'hint' },
+          e?.status === 403 ? 'Solo el dueño del taller puede sumar a alguien.' : 'Necesitás internet para sumar a alguien. Probá cuando haya señal.',
+        ),
+      ),
     );
+}
+
+// ---------- Escanear el QR del taller con la cámara de la app (o escribir el código)
+// En iPhone, la app de la pantalla de inicio no comparte datos con Safari: por eso escanea desde acá.
+
+let jsqrLib = null;
+function cargarJsQR() {
+  jsqrLib ||= new Promise((ok, mal) => {
+    const sc = h('script', { src: 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js' });
+    sc.onload = () => ok(window.jsQR);
+    sc.onerror = () => {
+      jsqrLib = null;
+      mal(new Error('jsQR'));
+    };
+    document.head.append(sc);
+  });
+  return jsqrLib;
+}
+
+// Del QR sale el código: el link del taller o el código suelto.
+function codigoDelQR(texto) {
+  const m = String(texto).match(/#\/(?:unirse|vincular)\/([A-Za-z0-9]+)/);
+  if (m) return m[1];
+  const limpio = String(texto).replace(/[\s-]/g, '');
+  return /^([A-Za-z0-9]{8}|[A-Za-z0-9]{16})$/.test(limpio) ? limpio : null;
+}
+
+function escaner() {
+  const video = h('video', { class: 'escaner-video', playsinline: '', muted: '', autoplay: '', 'aria-hidden': 'true' });
+  const caja = h('div', { class: 'escaner-caja' }, video, h('span', { class: 'escaner-marco', 'aria-hidden': 'true' }));
+  const estado = h('p', { class: 'escaner-estado', role: 'status' }, 'Abriendo la cámara…');
+  const campo = input({
+    class: 'input big codigo',
+    placeholder: 'Código',
+    maxlength: '24',
+    autocapitalize: 'characters',
+    autocorrect: 'off',
+    autocomplete: 'off',
+    enterkeyhint: 'go',
+    'aria-label': 'Código del taller',
+  });
+  const boton = h('button', { class: 'btn btn-primary block', type: 'submit' }, 'Entrar');
+  const ayuda = h('p', { class: 'hint' }, 'o escribí el código que aparece abajo del QR');
+  let stream = null;
+  let activo = true;
+  let entrando = false;
+  let mirar = () => {};
+  const apagar = () => {
+    activo = false;
+    for (const t of stream?.getTracks() || []) t.stop();
+    stream = null;
+  };
+  salir = apagar;
+
+  async function entrar(codigo) {
+    if (entrando) return;
+    entrando = true;
+    boton.disabled = true;
+    fill(boton, 'Entrando…');
+    fill(estado, 'Entrando al taller…');
+    try {
+      await Sync.entrarConCodigo(codigo);
+      apagar();
+      history.replaceState({ depth: 0 }, '', '#/');
+      render();
+      snack(`Iniciaste sesión en ${S.db.taller?.nombre || 'el taller'}`);
+    } catch (e) {
+      entrando = false;
+      boton.disabled = false;
+      fill(boton, 'Entrar');
+      fill(
+        estado,
+        navigator.onLine === false || !e.status
+          ? 'Sin internet. Conectate y probá de nuevo.'
+          : 'Ese QR no es válido o ya cambió. Pedile al dueño que te lo muestre de nuevo.',
+      );
+      setTimeout(() => mirar(), 1500);
+    }
+  }
+
+  async function camara() {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('sin cámara');
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      if (!activo) return apagar();
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      let detector = null;
+      try {
+        if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code'))
+          detector = new BarcodeDetector({ formats: ['qr_code'] });
+      } catch {}
+      const jsQR = detector ? null : await cargarJsQR();
+      if (!activo) return;
+      caja.classList.add('lista');
+      fill(estado, 'Apuntá al QR que te muestra el dueño del taller');
+      const cv = document.createElement('canvas');
+      const cx = cv.getContext('2d', { willReadFrequently: true });
+      mirar = async () => {
+        if (!activo || entrando) return;
+        let texto = null;
+        try {
+          if (video.readyState >= 2 && video.videoWidth) {
+            if (detector) texto = (await detector.detect(video))[0]?.rawValue || null;
+            else {
+              const k = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
+              cv.width = Math.round(video.videoWidth * k);
+              cv.height = Math.round(video.videoHeight * k);
+              cx.drawImage(video, 0, 0, cv.width, cv.height);
+              const img = cx.getImageData(0, 0, cv.width, cv.height);
+              texto = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' })?.data || null;
+            }
+          }
+        } catch {}
+        const codigo = texto && codigoDelQR(texto);
+        if (codigo) return entrar(codigo);
+        setTimeout(() => mirar(), 180);
+      };
+      mirar();
+    } catch {
+      apagar();
+      activo = true;
+      caja.classList.add('sin-camara');
+      fill(estado, 'No se pudo abrir la cámara.');
+      fill(ayuda, 'Escribí el código que aparece abajo del QR');
+    }
+  }
+  requestAnimationFrame(() => camara());
+
+  return h(
+    'div',
+    { class: 'screen escaner' },
+    h('header', { class: 'bar' }, backBtn('/')),
+    h(
+      'div',
+      { class: 'escaner-body' },
+      h('h1', null, 'Escaneá el QR del taller'),
+      caja,
+      estado,
+      h(
+        'form',
+        {
+          class: 'escaner-codigo',
+          novalidate: true,
+          onsubmit: (e) => {
+            e.preventDefault();
+            const c = campo.value.replace(/[^a-z0-9]/gi, '');
+            if (c.length !== 8 && c.length !== 16) return sacudir(campo);
+            entrar(c);
+          },
+        },
+        ayuda,
+        campo,
+        boton,
+      ),
+    ),
+  );
 }
 
 // Lo que se escribió en el buscador de Vehículos queda al volver.
@@ -1673,7 +1884,7 @@ function editorPartes(d, a) {
     if (S.vacio(d))
       return fill(previaHojas);
     const datos = datosReporte(d);
-    const hojas = formatoPrevia === 'pdf' ? dibujarPDF(datos) : [dibujarReporte(datos)];
+    const hojas = formatoPrevia === 'pdf' ? dibujarPDF(datos) : dibujarImagenes(datos);
     fill(
       previaHojas,
       S.db.taller?.logo
@@ -1972,25 +2183,30 @@ function nombreArchivo(d, ext, modo = 'diagnostico') {
 
 function descargar(file) {
   const url = URL.createObjectURL(file);
-  const link = h('a', { href: url, download: file.name });
-  document.body.append(link);
-  link.click();
-  link.remove();
+  // Sin agregarlo a la página: el nombre del archivo lleva la patente.
+  h('a', { href: url, download: file.name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
+// La imagen es cuadrada: entra entera en el chat. Si no entra todo en una, van varias numeradas.
+function archivos(datos, formato, nombre) {
+  if (formato === 'pdf') return [archivoPDF(dibujarPDF(datos), nombre)];
+  const hojas = dibujarImagenes(datos);
+  return hojas.map((cv, i) => archivoPNG(cv, hojas.length > 1 ? nombre.replace(/\.png$/, `-${i + 1}.png`) : nombre));
+}
+
 // En el celular abre el menú de compartir (WhatsApp aparece primero).
-// En la compu descarga el archivo y abre el chat del cliente.
-async function compartir(file, cliente) {
-  if (navigator.canShare?.({ files: [file] })) {
+// En la compu descarga los archivos y abre el chat del cliente.
+async function compartir(files, cliente) {
+  if (navigator.canShare?.({ files })) {
     try {
-      await navigator.share({ files: [file] });
+      await navigator.share({ files });
       return 'compartido';
     } catch (e) {
       if (e.name === 'AbortError') return null;
     }
   }
-  descargar(file);
+  for (const file of files) descargar(file);
   const wa = S.waNumber(cliente?.telefono);
   if (wa) window.open(`https://wa.me/${wa}`, '_blank', 'noopener');
   return 'descargado';
@@ -2011,10 +2227,9 @@ function enviar(d, formato, modo = 'diagnostico') {
   // Todo sincrónico hasta share(): Safari exige que siga "dentro" del toque.
   const datos = datosReporte(d, modo);
   const nombre = nombreArchivo(d, formato, modo);
-  const file =
-    formato === 'pdf' ? archivoPDF(dibujarPDF(datos), nombre) : archivoPNG(dibujarReporte(datos), nombre);
+  const files = archivos(datos, formato, nombre);
   const cliente = S.getCliente(S.getAuto(d.autoId)?.clienteId);
-  compartir(file, cliente).then((r) => {
+  compartir(files, cliente).then((r) => {
     if (!r) return;
     if (modo === 'trabajo') d.trabajoEnviado = Date.now();
     else {
@@ -2031,7 +2246,9 @@ function enviar(d, formato, modo = 'diagnostico') {
           ? 'Enviado. Quedó guardado en el historial'
           : formato === 'pdf'
             ? 'PDF descargado. Adjuntalo en el chat del cliente.'
-            : 'Imagen descargada. Adjuntala en el chat del cliente.',
+            : files.length > 1
+              ? 'Imágenes descargadas. Adjuntalas en el chat del cliente.'
+              : 'Imagen descargada. Adjuntala en el chat del cliente.',
       );
     };
     capa ? cerrarCapa(aviso) : aviso();
@@ -2104,24 +2321,20 @@ function cabeceraVehiculo(a, c) {
   const km = S.ultimoKm(a.id);
   const wa = S.waNumber(c?.telefono);
   const botonWa = () =>
-    h(
-      'a',
+    enlace(
+      `https://wa.me/${wa}`,
       {
         class: 'btn-circulo chico wa',
-        href: `https://wa.me/${wa}`,
-        target: '_blank',
-        rel: 'noopener',
         'aria-label': 'Abrir chat de WhatsApp con el cliente',
         title: 'Abrir chat de WhatsApp',
       },
       icon('wa'),
     );
   const botonMail = () =>
-    h(
-      'a',
+    enlace(
+      `mailto:${c.email}`,
       {
         class: 'btn-circulo chico mail',
-        href: `mailto:${c.email}`,
         'aria-label': 'Escribirle un email al cliente',
         title: 'Escribir un email',
       },
@@ -2621,8 +2834,7 @@ function enviarResumen(a, formato = 'png') {
   const datos = datosResumen(a);
   if (!datos) return snack('Marcá al menos un arreglo como hecho');
   const nombre = `Trabajo-realizado-${a.patente || 'vehiculo'}-${S.isoLocal(Date.now())}.${formato}`;
-  const file = formato === 'pdf' ? archivoPDF(dibujarPDF(datos), nombre) : archivoPNG(dibujarReporte(datos), nombre);
-  compartir(file, S.getCliente(a.clienteId)).then((r) => {
+  compartir(archivos(datos, formato, nombre), S.getCliente(a.clienteId)).then((r) => {
     if (!r) return;
     snack(r === 'compartido' ? 'Resumen enviado' : 'Imagen descargada. Adjuntala en el chat del cliente.');
   });
@@ -2744,20 +2956,15 @@ function fichaCliente(id) {
       h('h1', null, c.nombre || 'Cliente sin nombre'),
       c.telefono ? h('p', null, c.telefono) : null,
       c.email ? h('p', null, c.email) : null,
-      tel
+      tel || c.email
         ? h(
             'div',
             { class: 'acciones' },
             wa
-              ? h(
-                  'a',
-                  { class: 'btn btn-wa', href: `https://wa.me/${wa}`, target: '_blank', rel: 'noopener' },
-                  icon('wa'),
-                  'Abrir WhatsApp',
-                )
+              ? enlace(`https://wa.me/${wa}`, { class: 'btn btn-wa' }, icon('wa'), 'Abrir WhatsApp')
               : null,
-            h('a', { class: 'btn btn-gris', href: `tel:${tel}` }, icon('phone'), 'Llamar al cliente'),
-            c.email ? h('a', { class: 'btn btn-gris', href: `mailto:${c.email}` }, icon('mail'), 'Email') : null,
+            tel ? enlace(`tel:${tel}`, { class: 'btn btn-gris' }, icon('phone'), 'Llamar al cliente') : null,
+            c.email ? enlace(`mailto:${c.email}`, { class: 'btn btn-gris' }, icon('mail'), 'Email') : null,
           )
         : null,
     ),
@@ -2904,6 +3111,97 @@ function elegirLogo(luego) {
   inp.click();
 }
 
+// ---------- Equipo: quiénes están conectados al taller. El dueño suma y quita.
+
+const TIPOS_DISPOSITIVO = { iphone: 'iPhone', android: 'Celular Android', compu: 'Compu' };
+
+function seccionEquipo() {
+  const caja = h('div', { class: 'equipo' }, h('p', { class: 'hint pad' }, 'Cargando el equipo…'));
+  const pintar = () =>
+    Sync.equipo()
+      .then((eq) => {
+        if (!caja.isConnected) return;
+        const dueno = eq.rol === 'dueño';
+        fill(
+          caja,
+          h('div', { class: 'card' }, eq.miembros.map((m) => filaMiembro(m, eq.yo, dueno, pintar))),
+          dueno
+            ? h(
+                'div',
+                { class: 'pad equipo-sumar' },
+                h('button', { class: 'btn btn-primary block', type: 'button', onclick: sumarMecanico }, icon('qr'), 'Sumar un mecánico'),
+              )
+            : null,
+        );
+      })
+      .catch(() => {
+        if (caja.isConnected) fill(caja, h('p', { class: 'hint pad' }, 'Con internet acá ves quiénes están conectados al taller.'));
+      });
+  requestAnimationFrame(pintar);
+  return [titulo('Equipo'), caja];
+}
+
+function filaMiembro(m, yo, dueno, repintar) {
+  const esYo = m.id === yo;
+  const tipo = TIPOS_DISPOSITIVO[m.tipo] || 'Otro dispositivo';
+  const nombre = esYo ? 'Vos' : m.nombre || tipo;
+  const rol = m.rol === 'mecanico' ? 'Mecánico' : 'Dueño';
+  const uso = m.ultimo_uso ? `usó la app ${S.hace(Date.parse(m.ultimo_uso))}` : 'todavía no entró';
+  const sub = esYo ? `Este dispositivo · ${rol.toLowerCase()}` : `${rol} · ${uso}`;
+  const editable = dueno && !esYo;
+  const textos = [h('span', { class: 'row-title' }, nombre), h('span', { class: 'row-sub' }, sub)];
+  return h(
+    'div',
+    { class: 'row miembro' },
+    h(
+      'span',
+      { class: `avatar ${esYo ? 'yo' : m.rol === 'mecanico' ? 'mecanico' : ''}`, 'aria-hidden': 'true' },
+      m.nombre && !esYo ? m.nombre.trim().charAt(0).toUpperCase() : icon(esYo ? 'persona' : m.tipo === 'compu' ? 'pc' : 'celu'),
+    ),
+    editable
+      ? h('button', { class: 'row-main', type: 'button', 'aria-label': `Cambiar el nombre de ${nombre}`, onclick: () => nombrarMiembro(m, repintar) }, textos)
+      : h('span', { class: 'row-main' }, textos),
+    editable
+      ? h('button', { class: 'btn-text danger', type: 'button', onclick: () => quitarMiembro(m, nombre, repintar) }, 'Quitar')
+      : null,
+  );
+}
+
+function nombrarMiembro(m, repintar) {
+  const campo = input({ value: m.nombre || '', placeholder: 'Ej: Celular de Juan', autocapitalize: 'words', enterkeyhint: 'done', 'aria-label': 'Nombre' });
+  const boton = h('button', { class: 'btn btn-primary block', type: 'submit' }, 'Guardar');
+  hoja('Nombre del dispositivo', [field('Así lo vas a ver en la lista', campo), boton], {
+    foco: true,
+    onSubmit: async () => {
+      boton.disabled = true;
+      try {
+        await Sync.nombrarDispositivo(m.id, campo.value);
+        cerrarCapa(repintar);
+      } catch {
+        boton.disabled = false;
+        snack('No se pudo guardar. Probá con internet.');
+      }
+    },
+  });
+}
+
+function quitarMiembro(m, nombre, repintar) {
+  confirmarBorrado({
+    titulo: `¿Quitar ${nombre}?`,
+    texto: 'Deja de ver los autos del taller. El QR cambia para que no pueda volver a entrar; los demás siguen conectados.',
+    boton: 'Quitar del taller',
+    alConfirmar: async () => {
+      try {
+        await Sync.quitarDispositivo(m.id);
+        snack(`${nombre} ya no tiene acceso al taller`);
+        repintar();
+      } catch {
+        snack('No se pudo quitar. Probá con internet.');
+      }
+    },
+  });
+}
+
 function ajustes() {
   const t = S.db.taller;
   const set = (k) => (e) => {
@@ -2931,6 +3229,7 @@ function ajustes() {
     // En el celular se entra desde Hoy (arriba a la derecha) y se vuelve con la flecha.
     h('header', { class: 'bar solo-celu' }, backBtn('/')),
     h('div', { class: 'tab-titulo' }, h('h1', null, 'Taller')),
+    seccionEquipo(),
     titulo('Datos del taller'),
     h(
       'div',
@@ -2987,13 +3286,6 @@ function ajustes() {
             h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, 'Ingresar con email')),
             h('span', { class: 'go' }, icon('chevron')),
           ),
-      h(
-        'button',
-        { class: 'row', type: 'button', onclick: vincularOtro },
-        h('span', { class: 'avatar mas' }, icon('qr')),
-        h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, 'Conectar otro dispositivo')),
-        h('span', { class: 'go' }, icon('chevron')),
-      ),
     ),
     estadoNube('solo-celu nube-ajustes'),
   );
@@ -3055,6 +3347,7 @@ const marcarTeclado = () =>
   );
 document.addEventListener('focusin', marcarTeclado);
 document.addEventListener('focusout', () => setTimeout(marcarTeclado, 0));
+Sync.alCambiarEstado((e) => e === 'sin-acceso' && render());
 Sync.iniciar(() => {
   cargarLogo();
   if (capa || escribiendo()) refrescoPendiente = true;
@@ -3068,6 +3361,9 @@ document.addEventListener('focusout', () =>
     }
   }, 300),
 );
+
+// Cuando la app ya está en pantalla, para no demorar el arranque.
+setTimeout(iniciarClarity, 2500);
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
