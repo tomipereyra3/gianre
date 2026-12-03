@@ -1,6 +1,6 @@
 import * as S from './store.js';
 import { h, fill, icon, plate, avatar, field, input, autosize, snack, cerrarSnackViejo } from './ui.js';
-import { dibujarImagenes, dibujarPDF, dibujarRemito, archivoPNG, archivoPDF, FUENTES } from './report.js';
+import { dibujarImagenes, dibujarRemito, archivoPNG, archivoPDF, FUENTES } from './report.js';
 import * as Sync from './sync.js';
 import { iniciarClarity } from './clarity.js';
 
@@ -1523,6 +1523,8 @@ function masOpciones(opciones) {
   ).classList.add('sin-titulo');
 }
 
+// Por WhatsApp va el remito en PDF; si prefieren, la imagen cuadrada.
+const opcionImagen = (d) => ({ icono: 'image', texto: 'Enviar como imagen', directo: true, hacer: () => enviar(d, 'png') });
 const opcionMail = (d) => ({ icono: 'mail', texto: 'Enviar por mail', hacer: () => enviarPorEmail(d) });
 const opcionImprimir = (d) => ({
   icono: 'imprimir',
@@ -1774,6 +1776,7 @@ function editorPartes(d, a) {
 
   const opciones = () => [
     opcionMail(d),
+    opcionImagen(d),
     opcionImprimir(d),
     notaBox.hidden
       ? {
@@ -1808,7 +1811,7 @@ function editorPartes(d, a) {
         { class: 'envio-botones' },
         h(
           'button',
-          { class: 'btn btn-wa', type: 'button', onclick: () => enviar(d, enCelu ? 'png' : formatoPrevia) },
+          { class: 'btn btn-wa', type: 'button', onclick: () => enviar(d, enCelu ? 'remito' : formatoPrevia) },
           icon('wa'),
           d.enviado ? 'Enviar de nuevo' : 'Enviar por WhatsApp',
         ),
@@ -1827,13 +1830,13 @@ function editorPartes(d, a) {
     pintarOpciones(previaOpciones, pintarPrevia);
     if (S.vacio(d)) return fill(previaHojas);
     const datos = datosReporte(d);
-    const hojas = formatoPrevia === 'pdf' ? dibujarPDF(datos) : dibujarImagenes(datos);
+    const hojas = formatoPrevia === 'remito' ? dibujarRemito({ ...datos, numero: d.remito || S.siguienteRemito() }) : dibujarImagenes(datos);
     fill(
       previaHojas,
       S.db.taller?.logo
         ? null
         : h('button', { class: 'sumar-logo', type: 'button', onclick: () => elegirLogo(pintarPrevia) }, icon('image'), 'Agregar el logo del taller'),
-      h('div', { class: `hojas ${formatoPrevia}` }, hojas),
+      h('div', { class: `hojas ${formatoPrevia === 'remito' ? 'pdf' : 'png'}` }, hojas),
     );
   }
   function programarPrevia() {
@@ -1937,8 +1940,8 @@ function enviadoPartes(d, a) {
     h(
       'div',
       { class: 'envio-botones' },
-      h('button', { class: 'btn btn-wa', type: 'button', onclick: () => enviar(d, esCompu.matches ? formatoPrevia : 'png') }, icon('wa'), 'Enviar de nuevo'),
-      botonMas(() => [opcionMail(d), opcionImprimir(d), opcionEliminar(d, a)]),
+      h('button', { class: 'btn btn-wa', type: 'button', onclick: () => enviar(d) }, icon('wa'), 'Enviar de nuevo'),
+      botonMas(() => [opcionMail(d), opcionImagen(d), opcionImprimir(d), opcionEliminar(d, a)]),
     ),
   );
   return {
@@ -2198,15 +2201,21 @@ function pantallaMail(id) {
   );
 }
 
+// El remito en PDF: el mismo por WhatsApp y por mail.
+const nroRemito = (numero) => String(numero).padStart(5, '0');
+function remitoPDF(d, numero) {
+  const nombre = `Presupuesto-${[S.getAuto(d.autoId)?.patente, nroRemito(numero)].filter(Boolean).join('-')}.pdf`;
+  return archivoPDF(dibujarRemito({ ...datosReporte(d), numero }), nombre);
+}
+
 // En el celular se comparte el PDF (Mail, Gmail…) y el mail del cliente queda copiado para pegarlo.
 // En la compu se descarga el PDF y se abre el mail ya escrito, para adjuntarlo.
 function enviarRemito(d, a, c, numero) {
   if (borradoEnOtro(d)) return;
   const t = S.db.taller || {};
   const patente = a.patente ? S.fmtPatente(a.patente) : '';
-  const nro = String(numero).padStart(5, '0');
-  const nombre = `Presupuesto-${[a.patente, nro].filter(Boolean).join('-')}.pdf`;
-  const file = archivoPDF(dibujarRemito({ ...datosReporte(d), numero }), nombre);
+  const nro = nroRemito(numero);
+  const file = remitoPDF(d, numero);
   const asunto = [`Presupuesto ${patente || a.modelo || ''}`.trim(), t.nombre].filter(Boolean).join(' · ');
   const auto = [S.nombreAuto(a), patente].filter(Boolean).join(' · ') || 'tu vehículo';
   const saludo = [
@@ -2248,12 +2257,6 @@ const datosReporte = (d, modo = 'diagnostico') => {
   return { taller: S.db.taller, logo: logoImg, auto, cliente: S.getCliente(auto?.clienteId), diag: d, modo };
 };
 
-function nombreArchivo(d, ext, modo = 'diagnostico') {
-  const a = S.getAuto(d.autoId);
-  const que = modo === 'trabajo' ? 'Trabajo-realizado' : 'Diagnostico';
-  return `${que}-${a?.patente || 'auto'}-${S.isoLocal(modo === 'trabajo' ? Date.now() : d.fecha)}.${ext}`;
-}
-
 function descargar(file) {
   const url = URL.createObjectURL(file);
   // Sin agregarlo a la página: el nombre del archivo lleva la patente.
@@ -2262,8 +2265,7 @@ function descargar(file) {
 }
 
 // La imagen es cuadrada: entra entera en el chat. Si no entra todo en una, van varias numeradas.
-function archivos(datos, formato, nombre) {
-  if (formato === 'pdf') return [archivoPDF(dibujarPDF(datos), nombre)];
+function imagenes(datos, nombre) {
   const hojas = dibujarImagenes(datos);
   return hojas.map((cv, i) => archivoPNG(cv, hojas.length > 1 ? nombre.replace(/\.png$/, `-${i + 1}.png`) : nombre));
 }
@@ -2285,7 +2287,6 @@ async function compartir(files, cliente) {
   return 'descargado';
 }
 
-// modo 'diagnostico': lo que hay que hacer. modo 'trabajo': lo que se hizo y lo que queda.
 function borradoEnOtro(d) {
   if (S.getDiag(d.id) && S.getAuto(d.autoId)) return false;
   snack('Este diagnóstico se eliminó en otro dispositivo');
@@ -2293,31 +2294,30 @@ function borradoEnOtro(d) {
   return true;
 }
 
-function enviar(d, formato, modo = 'diagnostico') {
+// Al cliente le llega el remito en PDF ('remito') o la imagen cuadrada ('png').
+function enviar(d, formato = 'remito') {
   document.activeElement?.blur?.();
   if (borradoEnOtro(d)) return;
   if (S.vacio(d)) return snack('Agregá al menos una falla para poder enviarlo');
   // Todo sincrónico hasta share(): Safari exige que siga "dentro" del toque.
-  const datos = datosReporte(d, modo);
-  const nombre = nombreArchivo(d, formato, modo);
-  const files = archivos(datos, formato, nombre);
-  const cliente = S.getCliente(S.getAuto(d.autoId)?.clienteId);
-  compartir(files, cliente).then((r) => {
+  const numero = d.remito || S.siguienteRemito();
+  const a = S.getAuto(d.autoId);
+  const files =
+    formato === 'remito' ? [remitoPDF(d, numero)] : imagenes(datosReporte(d), `Presupuesto-${a?.patente || 'auto'}-${S.isoLocal(d.fecha)}.png`);
+  compartir(files, S.getCliente(a?.clienteId)).then((r) => {
     if (!r) return;
-    if (modo === 'trabajo') d.trabajoEnviado = Date.now();
-    else {
-      d.enviado = Date.now();
-      d.enviadoPor = 'whatsapp';
-      diagEditable = null;
-    }
+    if (formato === 'remito') S.numerarRemito(d, numero);
+    d.enviado = Date.now();
+    d.enviadoPor = 'whatsapp';
+    diagEditable = null;
     S.save();
-    // El vehículo pasa a "Esperando respuesta": se redibuja para que se vea.
+    // Queda "Enviado": se redibuja para que se vea.
     const aviso = () => {
       refrescar();
       snack(
         r === 'compartido'
           ? 'Enviado'
-          : formato === 'pdf'
+          : formato === 'remito'
             ? 'PDF descargado. Adjuntalo en el chat del cliente.'
             : files.length > 1
               ? 'Imágenes descargadas. Adjuntalas en el chat del cliente.'
@@ -2328,16 +2328,16 @@ function enviar(d, formato, modo = 'diagnostico') {
   });
 }
 
-// Vista previa: lo mismo que va a recibir el cliente, como imagen o como PDF.
-let formatoPrevia = 'png';
+// Vista previa en la compu: lo mismo que va a recibir el cliente.
+let formatoPrevia = 'remito';
 const esCompu = matchMedia('(min-width: 1024px)');
 
 function pintarOpciones(el, repintar) {
   fill(
     el,
     [
+      ['remito', 'Remito'],
       ['png', 'Imagen'],
-      ['pdf', 'PDF'],
     ].map(([f, label]) =>
       h(
         'button',
@@ -2561,12 +2561,12 @@ function datosResumen(a) {
   };
 }
 
-function enviarResumen(a, formato = 'png') {
+function enviarResumen(a) {
   document.activeElement?.blur?.();
   const datos = datosResumen(a);
   if (!datos) return snack('Marcá al menos un arreglo como hecho');
-  const nombre = `Trabajo-realizado-${a.patente || 'vehiculo'}-${S.isoLocal(Date.now())}.${formato}`;
-  compartir(archivos(datos, formato, nombre), S.getCliente(a.clienteId)).then((r) => {
+  const nombre = `Trabajo-realizado-${a.patente || 'vehiculo'}-${S.isoLocal(Date.now())}.png`;
+  compartir(imagenes(datos, nombre), S.getCliente(a.clienteId)).then((r) => {
     if (!r) return;
     snack(r === 'compartido' ? 'Resumen enviado' : 'Imagen descargada. Adjuntala en el chat del cliente.');
   });
