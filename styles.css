@@ -2575,18 +2575,7 @@ body.teclado .menu-app {
   margin-top: 22px;
 }
 
-/* Resumen del vehículo (sin trabajo en curso): lo pendiente, nuevo diagnóstico y el historial. */
-.resumen .btn.block {
-  margin-top: 4px;
-}
-
-.resumen-nota {
-  text-align: center;
-  font-size: 13px;
-  color: #8c8c86;
-}
-
-.resumen + .sec,
+/* Resumen del vehículo: el historial. */
 .vehiculo .sec.historial {
   margin-top: 14px;
 }
@@ -4958,18 +4947,7 @@ button.row-main {
   margin-top: 12px;
 }
 
-.codigo-label {
-  margin-top: 10px;
-  font-size: 13px;
-  color: var(--muted);
-}
 
-.vincular-texto {
-  max-width: 300px;
-  margin-bottom: 8px;
-  font-size: 15px;
-  color: var(--muted);
-}
 
 /* ---------- Agregar vehículo: la flecha al lado del título (compu) */
 .home-saludo.con-volver {
@@ -4983,12 +4961,6 @@ button.row-main {
   padding-bottom: calc(110px + env(safe-area-inset-bottom));
 }
 
-.label-chico {
-  margin: 16px 0 8px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--muted);
-}
 
 .remito-hojas {
   display: flex;
@@ -5072,4 +5044,258 @@ button.row-main {
 .home-saludo.con-volver .icon-btn {
   align-items: center;
   justify-content: center;
+}
+
+/* Sumar un mecánico: todo al medio */
+.sheet.centrada h2 {
+  text-align: center;
+}
+
+.sheet.centrada .vincular {
+  margin-top: 8px;
+}
+
+.remito-caja {
+  margin-top: 16px;
+}
+
+/* Agregar vehículo, sin segundo renglón: el texto queda al medio. */
+.auto.nueva:not(:has(.auto-sub)) {
+  grid-template-areas: 'id titulo go';
+}
+
+/* ---------- Editar un diagnóstico enviado: "Listo", bien a la vista */
+.btn-listo {
+  flex: none;
+  height: 48px;
+  padding: 0 20px;
+  font-size: 16px;
+}
+
+/* ---------- Resumen: la tarjeta del auto y el cliente */
+.ficha {
+  margin: 8px 16px 0;
+  padding: 18px 18px 12px;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.ficha h1 {
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.ficha-datos {
+  display: flex;
+  margin-top: 14px;
+}
+
+.ficha-datos > span {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ficha-datos > span + span {
+  padding-left: 14px;
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.ficha-datos b {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.ficha-datos small {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ficha-cli {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px -18px 0;
+  padding: 12px 14px 0 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ficha-cli-nombre {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: left;
+}
+
+.ficha-cli-nombre b {
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ficha-cli-nombre small {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.ficha-cli .btn-circulo {
+  flex: none;
+  width: 46px;
+  height: 46px;
+}
+
+/* Pendientes: un aviso muy chico al lado del título */
+.pend-chico {
+  flex: none;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffb862;
+  white-space: nowrap;
+}
+
+.pend-chico .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffa43b;
+}
+
+.pend-chico .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* Historial: una tarjeta por visita */
+.visitas {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.visita {
+  padding: 14px 16px 6px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.visita-cab {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 6px;
+}
+
+.visita-cab h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.visita-cab span {
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.visita-fila {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  padding: 8px 0;
+}
+
+.visita-fila .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: #6fdc9c;
+}
+
+.visita-fila span {
+  flex: 1 1 140px;
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.visita-fila b {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.visita-diag {
+  width: 100%;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.visita-diag span {
+  flex: 1;
+  min-width: 0;
+}
+
+.visita-diag .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.screen.vehiculo > .fab {
+  bottom: calc(92px + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 1023px) {
+  /* La última visita queda por encima del + */
+  body.con-menu-app .screen.tab-resumen {
+    padding-bottom: calc(var(--menu-h) + 100px);
+  }
+}
+
+@media (max-width: 360px) {
+  .btn-listo {
+    padding: 0 16px;
+  }
+
+  .btn-listo .icon {
+    display: none;
+  }
+
+  .sin-cabecera.editor .sec-tit h2 {
+    font-size: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .ficha {
+    max-width: 720px;
+    margin: 8px 16px 0;
+  }
 }

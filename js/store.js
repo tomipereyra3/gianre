@@ -484,7 +484,8 @@ export const iniciales = (nombre) =>
 
 // ---------- Precios
 
-export const fmtPrecio = (n) => `$ ${Math.round(Number(n) || 0).toLocaleString('es-AR')}`;
+// Con espacio duro: el signo y el número nunca quedan en dos renglones.
+export const fmtPrecio = (n) => `$\u00a0${Math.round(Number(n) || 0).toLocaleString('es-AR')}`;
 export const suma = (items) => items.reduce((s, i) => s + (Number(i.precio) || 0), 0);
 export const conPrecio = (items) => items.some((i) => Number(i.precio) > 0);
 
