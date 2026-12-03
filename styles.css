@@ -5180,94 +5180,6 @@ button.row-main {
   height: 16px;
 }
 
-/* Historial: una tarjeta por visita */
-.visitas {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.visita {
-  padding: 14px 16px 6px;
-  border-radius: 20px;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-.visita-cab {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 6px;
-}
-
-.visita-cab h3 {
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.visita-cab span {
-  font-size: 14px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.visita-fila {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-  padding: 8px 0;
-}
-
-.visita-fila .icon {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
-  color: #6fdc9c;
-}
-
-.visita-fila span {
-  flex: 1 1 140px;
-  min-width: 0;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.visita-fila b {
-  margin-left: auto;
-  font-size: 15px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.visita-diag {
-  width: 100%;
-  min-height: 46px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  text-align: left;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-
-.visita-diag span {
-  flex: 1;
-  min-width: 0;
-}
-
-.visita-diag .icon {
-  flex: none;
-  width: 20px;
-  height: 20px;
-}
-
 .screen.vehiculo > .fab {
   bottom: calc(92px + env(safe-area-inset-bottom));
 }
@@ -6073,27 +5985,6 @@ button.row-main {
   background: var(--accent);
 }
 
-.visita-cab h3 {
-  font-size: 17px;
-}
-
-.visita-cab span {
-  font-size: 15px;
-}
-
-.visita-fila {
-  font-size: 16px;
-}
-
-.visita-fila b {
-  font-size: 16px;
-}
-
-.visita-diag {
-  min-height: 50px;
-  font-size: 15px;
-}
-
 .screen.vehiculo > .fab {
   bottom: calc(22px + env(safe-area-inset-bottom));
 }
@@ -6582,5 +6473,298 @@ body:has(.screen.diag > .bottombar) .snack {
 @media (min-width: 1024px) {
   body.con-menu:has(.screen.diag > .bottombar) .snack {
     bottom: 170px;
+  }
+}
+
+/* ---------- Historial clínico: un renglón por visita */
+.auto-pantalla .sec.historial {
+  gap: 0;
+  padding: 12px 16px 24px;
+}
+
+.hc-todo {
+  flex: none;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.hc-todo .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.hist-clinico > .hc {
+  padding: 2px 16px 40px;
+}
+
+.hc-fila {
+  width: 100%;
+  min-height: 54px;
+  display: grid;
+  grid-template-columns: auto 30px minmax(0, 1fr) 22px;
+  align-items: center;
+  text-align: left;
+  border-radius: 14px;
+}
+
+.hc-fila:active {
+  background: var(--surface);
+}
+
+.hc-fecha {
+  min-width: 90px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.hc-punto {
+  position: relative;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+}
+
+.hc-punto::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 calc(50% - 1px);
+  width: 2px;
+  background: #33332f;
+}
+
+.hc-fila:first-child .hc-punto::before {
+  top: 50%;
+}
+
+.hc-fila:last-child .hc-punto::before {
+  bottom: 50%;
+}
+
+.hc-fila:only-child .hc-punto::before {
+  display: none;
+}
+
+/* Hay más abajo: la línea sigue. */
+.hc.cortada .hc-fila:last-child .hc-punto::before {
+  bottom: 0;
+}
+
+.hc-punto::after {
+  content: '';
+  position: relative;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--bien);
+  border-radius: 50%;
+  background: var(--bien);
+}
+
+.hc-que {
+  min-width: 0;
+  padding-left: 4px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hc-fila.sin-hechos .hc-que {
+  color: var(--muted);
+}
+
+.hc-fila.sin-hechos .hc-punto::after {
+  border-color: var(--faint);
+  background: var(--bg);
+}
+
+.hc-fila > .icon {
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+}
+
+@media (max-width: 359px) {
+  .hc-fila {
+    grid-template-columns: auto 24px minmax(0, 1fr) 18px;
+  }
+
+  .hc-fecha {
+    min-width: 0;
+    font-size: 14px;
+  }
+
+  .hc-que {
+    padding-left: 2px;
+    font-size: 16px;
+  }
+
+  .hc-fila > .icon {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+/* La visita abierta */
+.hist-clinico .tarjeta-fallas {
+  padding: 4px 18px;
+}
+
+.hist-clinico {
+  padding-bottom: 40px;
+}
+
+.visita-fila,
+.visita-total {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 8px 0;
+}
+
+.visita-fila > .icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--bien);
+}
+
+.visita-fila > .dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0 4px;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.visita-fila > span {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.visita-fila > b {
+  flex: none;
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.visita-fila > small {
+  flex: none;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--c-text);
+}
+
+.visita-total {
+  justify-content: space-between;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.visita-total span {
+  font-size: 17px;
+  color: var(--text-2);
+}
+
+.visita-total b {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.visita-diags {
+  margin: 22px 16px 0;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.visita-diag {
+  width: 100%;
+  min-height: 66px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 10px 18px;
+  text-align: left;
+}
+
+.visita-diag + .visita-diag {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.visita-diag:active {
+  background: var(--surface-2);
+}
+
+.visita-diag > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.visita-diag small {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.visita-diag > b {
+  flex: none;
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.visita-diag > .icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--faint);
+}
+
+@media (min-width: 1024px) {
+  .auto-pantalla .sec.historial {
+    padding: 16px 20px 24px;
+  }
+
+  .hist-clinico > .hc {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .visita-diags {
+    margin-left: 20px;
+    margin-right: 20px;
+  }
+
+  .hc-fila:hover {
+    background: var(--surface);
+  }
+
+  .visita-diag:hover {
+    background: var(--surface-2);
   }
 }

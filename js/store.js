@@ -435,6 +435,9 @@ export const isoLocal = (ts) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
+// 23/11/2026
+export const fmtDia = (ts) => isoLocal(ts).split('-').reverse().join('/');
+
 export function fmtFecha(ts, conAnio = false) {
   const d = new Date(ts);
   const mismoAnio = d.getFullYear() === new Date().getFullYear();

@@ -2367,6 +2367,10 @@ function vehiculo(id, tab, diagId) {
     if (d && d.autoId === a.id) return pantallaDiagnostico(d, a);
     if (diagId) return null;
   }
+  if (tab === 'historial') {
+    const g = diagId && visitasDe(a).find((x) => x.clave === diagId);
+    return g ? pantallaVisita(a, g) : pantallaHistorial(a);
+  }
   return pantallaAuto(a);
 }
 
@@ -2463,13 +2467,14 @@ function faltaEn(a) {
   return n ? { clave: 'pendientes', texto: n === 1 ? '1 pendiente' : `${n} pendientes` } : null;
 }
 
-// Historial clínico: una tarjeta por visita, con lo que se arregló y su presupuesto.
-function seccionHistorial(a) {
-  const diags = S.diagsDe(a.id).filter((d) => !S.vacio(d));
+// ---------- Historial clínico: un renglón por visita; al tocarlo se abre
+
+// Una visita es un día: lo que se arregló y los diagnósticos que le tocan.
+function visitasDe(a) {
   const dias = new Map();
   const dia = (ts) => {
     const k = S.isoLocal(ts);
-    if (!dias.has(k)) dias.set(k, { ts, km: 0, hechos: [], diags: [] });
+    if (!dias.has(k)) dias.set(k, { clave: k.replace(/-/g, ''), ts, km: 0, hechos: [], diags: [] });
     return dias.get(k);
   };
   // El presupuesto va con el último día en que se arregló algo de él; si no se arregló nada, solo.
@@ -2477,28 +2482,45 @@ function seccionHistorial(a) {
   for (const x of S.hechosAuto(a.id)) {
     const ts = x.it.resultadoFecha || x.diag.fecha;
     const g = dia(ts);
-    g.hechos.push(x.it);
+    g.hechos.push(x);
     g.km = Math.max(g.km, x.it.resultadoKm || 0);
     ultimoDia.set(x.diag.id, Math.max(ultimoDia.get(x.diag.id) || 0, ts));
   }
-  for (const d of diags) {
+  for (const d of S.diagsDe(a.id).filter((x) => !S.vacio(x))) {
     const g = dia(ultimoDia.get(d.id) || d.fecha);
     g.diags.push(d);
-    g.km = Math.max(g.km, d.km || 0);
+    // Los km de un diagnóstico viejo no son los del día en que se arregló.
+    if (g.ts - d.fecha <= S.VIGENCIA_DIAS * 864e5) g.km = Math.max(g.km, d.km || 0);
   }
-  const grupos = [...dias.values()].sort((x, y) => y.ts - x.ts);
-  const titulo = (ts) => {
-    const k = S.isoLocal(ts);
-    if (k === S.isoLocal(Date.now())) return 'Hoy';
-    if (k === S.isoLocal(Date.now() - 864e5)) return 'Ayer';
-    return S.fmtFecha(ts, true);
-  };
-  const nombreDiag = (d, g) => {
-    const items = d.items.filter((i) => i.texto.trim());
-    const total = S.suma(items);
-    const cual = `${total ? 'Presupuesto' : 'Diagnóstico'}${S.isoLocal(d.fecha) === S.isoLocal(g.ts) ? '' : ` del ${S.fmtFecha(d.fecha)}`}`;
-    return [cual, total ? S.fmtPrecio(total) : items.length === 1 ? '1 falla' : `${items.length} fallas`].join(' · ');
-  };
+  return [...dias.values()].sort((x, y) => y.clave.localeCompare(x.clave));
+}
+
+// El trabajo que le da nombre a la visita: el más caro; si no hay precios, el más urgente.
+function tituloVisita(g) {
+  if (!g.hechos.length) return g.diags.some((d) => S.conPrecio(d.items)) ? 'Solo presupuesto' : 'Solo diagnóstico';
+  const [x] = [...g.hechos].sort(
+    (p, q) => (q.it.precio || 0) - (p.it.precio || 0) || S.PRIORIDAD[p.it.estado] - S.PRIORIDAD[q.it.estado],
+  );
+  return x.it.texto.trim();
+}
+
+const filaVisita = (a, g) =>
+  h(
+    'button',
+    { class: `hc-fila${g.hechos.length ? '' : ' sin-hechos'}`, type: 'button', onclick: () => go(`/auto/${a.id}/historial/${g.clave}`) },
+    h('span', { class: 'hc-fecha' }, S.fmtDia(g.ts)),
+    h('span', { class: 'hc-punto', 'aria-hidden': 'true' }),
+    h('span', { class: 'hc-que' }, tituloVisita(g)),
+    icon('chevron'),
+  );
+
+const listaVisitas = (a, visitas, cortada = false) =>
+  h('div', { class: `hc${cortada ? ' cortada' : ''}` }, visitas.map((g) => filaVisita(a, g)));
+
+// En la pantalla del auto van las últimas; el resto, en "Ver todo".
+function seccionHistorial(a) {
+  const visitas = visitasDe(a);
+  const masVisitas = visitas.length > 3;
   return h(
     'div',
     { class: 'sec historial' },
@@ -2506,37 +2528,87 @@ function seccionHistorial(a) {
       'div',
       { class: 'sec-head' },
       h('h2', null, 'Historial clínico'),
+      masVisitas
+        ? h('button', { class: 'hc-todo', type: 'button', onclick: () => go(`/auto/${a.id}/historial`) }, 'Ver todo', icon('chevron'))
+        : null,
     ),
-    grupos.length
-      ? h(
-          'div',
-          { class: 'visitas' },
-          grupos.map((g) =>
-            h(
-              'article',
-              { class: 'visita' },
-              h('div', { class: 'visita-cab' }, h('h3', null, titulo(g.ts)), g.km ? h('span', null, `${S.fmtKm(g.km)} km`) : null),
-              g.hechos.map((it) =>
-                h(
-                  'div',
-                  { class: 'visita-fila' },
-                  icon('check'),
-                  h('span', null, it.texto.trim()),
-                  it.precio ? h('b', null, S.fmtPrecio(it.precio)) : null,
-                ),
+    visitas.length ? listaVisitas(a, visitas.slice(0, 3), masVisitas) : h('p', { class: 'vacio-sec' }, 'Todavía no hay arreglos'),
+  );
+}
+
+function pantallaHistorial(a) {
+  return h(
+    'div',
+    { class: 'screen vehiculo sin-cabecera diag angosto hist-clinico' },
+    cabezaTrabajo(a, 'Historial clínico', null, null),
+    listaVisitas(a, visitasDe(a)),
+  );
+}
+
+function pantallaVisita(a, g) {
+  const total = S.suma(g.hechos.map((x) => x.it));
+  // Lo que quedó sin hacer, salvo que se haya arreglado más adelante en otra visita.
+  const hechos = S.hechosAuto(a.id);
+  const despues = (it, d) =>
+    hechos.some((x) => S.fold(x.it.texto) === S.fold(it.texto) && (x.it.resultadoFecha || x.diag.fecha) >= d.fecha);
+  const falta = S.porSemaforo(g.diags.flatMap((d) => S.aResolver(d).filter((it) => !S.hecho(it) && !despues(it, d))));
+  // Los presupuestos de ese día y los de cada cosa que se arregló.
+  const diags = [...new Set([...g.diags, ...g.hechos.map((x) => x.diag)])].sort((x, y) => y.fecha - x.fecha);
+  const filaDiag = (d) => {
+    const items = d.items.filter((i) => i.texto.trim());
+    const suma = S.suma(items);
+    return h(
+      'button',
+      { class: 'visita-diag', type: 'button', onclick: () => go(`/auto/${a.id}/diagnostico/${d.id}`) },
+      h('span', null, suma ? 'Presupuesto' : 'Diagnóstico', diags.length > 1 ? h('small', null, S.fmtDia(d.fecha)) : null),
+      suma ? h('b', null, S.fmtPrecio(suma)) : null,
+      icon('chevron'),
+    );
+  };
+  return h(
+    'div',
+    { class: 'screen vehiculo sin-cabecera diag angosto hist-clinico' },
+    cabezaTrabajo(a, S.fmtDia(g.ts), g.km ? h('small', null, `${S.fmtKm(g.km)} km`) : null, null),
+    g.hechos.length
+      ? [
+          h('h2', { class: 'grupo-tit' }, 'Hecho'),
+          h(
+            'section',
+            { class: 'tarjeta-fallas', 'aria-label': 'Hecho' },
+            g.hechos.map(({ it }) =>
+              h(
+                'div',
+                { class: 'visita-fila' },
+                icon('check'),
+                h('span', null, it.texto.trim()),
+                it.precio ? h('b', null, S.fmtPrecio(it.precio)) : null,
               ),
-              g.diags.map((d) =>
-                h(
-                  'button',
-                  { class: 'visita-diag', type: 'button', onclick: () => go(`/auto/${a.id}/diagnostico/${d.id}`) },
-                  h('span', null, nombreDiag(d, g)),
-                  icon('chevron'),
-                ),
+            ),
+            total && g.hechos.length > 1
+              ? h('div', { class: 'visita-total' }, h('span', null, 'Total'), h('b', null, S.fmtPrecio(total)))
+              : null,
+          ),
+        ]
+      : null,
+    falta.length
+      ? [
+          h('h2', { class: 'grupo-tit' }, 'Sin hacer'),
+          h(
+            'section',
+            { class: 'tarjeta-fallas', 'aria-label': 'Sin hacer' },
+            falta.map((it) =>
+              h(
+                'div',
+                { class: 'visita-fila', 'data-estado': it.estado },
+                h('i', { class: 'dot', 'aria-hidden': 'true' }),
+                h('span', null, it.texto.trim()),
+                h('small', null, S.ESTADO_LABEL[it.estado]),
               ),
             ),
           ),
-        )
-      : h('p', { class: 'vacio-sec' }, 'Todavía no hay arreglos'),
+        ]
+      : null,
+    diags.length ? h('nav', { class: 'visita-diags', 'aria-label': 'Presupuesto' }, diags.map(filaDiag)) : null,
   );
 }
 
