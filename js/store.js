@@ -1,6 +1,7 @@
 // Datos: se guardan en el dispositivo (funciona sin señal) y se sincronizan con la nube.
 
 const KEY = 'gianre:v1';
+let olvidado = false; // se cerró la sesión: ya no se guarda nada acá
 
 // Semáforo: qué tan urgente es cada falla.
 export const ESTADOS = [
@@ -60,6 +61,7 @@ function migrarItem(it) {
 for (const d of db.diagnosticos) for (const it of d.items || []) migrarItem(it);
 
 function persistir() {
+  if (olvidado) return false;
   try {
     localStorage.setItem(KEY, JSON.stringify(db));
     return true;
@@ -88,6 +90,7 @@ function cargarMeta() {
 const meta = cargarMeta();
 export const sync = meta;
 export function guardarMeta() {
+  if (olvidado) return;
   try {
     localStorage.setItem(KEY_SYNC, JSON.stringify(meta));
   } catch {}
@@ -163,6 +166,15 @@ export function save() {
   if (!persistir()) return false;
   if (hubo) alGuardar?.();
   return true;
+}
+
+// Al cerrar sesión: este equipo queda vacío (los datos siguen en la nube).
+export function olvidarTodo() {
+  olvidado = true;
+  try {
+    localStorage.removeItem(KEY);
+    localStorage.removeItem(KEY_SYNC);
+  } catch {}
 }
 
 // Todo lo local pasa a "para subir" (al crear el taller en la nube o al vincular).
@@ -519,8 +531,18 @@ export function ultimoKm(autoId) {
 
 export const nombreAuto = (a) => [a.modelo, a.anio].filter(Boolean).join(' ');
 
+// El auto se escribe en un solo campo ("Fiat Cronos 2020"): si termina en un año, se guarda aparte.
+export function separarAuto(texto) {
+  const t = (texto || '').replace(/\s+/g, ' ').trim();
+  const m = t.match(/^(.*\S)\s+((?:19[5-9]|20[0-4])\d)$/);
+  // "Peugeot 2008" es el modelo, no el año.
+  if (!m || /^peu\S*$/i.test(m[1])) return { modelo: t, anio: '' };
+  return { modelo: m[1], anio: m[2] };
+}
+
 // La marca es la primera palabra de "marca y modelo" (con los nombres de dos palabras y apodos comunes).
 const MARCAS = {
+  __proto__: null,
   vw: 'Volkswagen',
   volkswagen: 'Volkswagen',
   chevy: 'Chevrolet',
@@ -532,14 +554,40 @@ const MARCAS = {
   'land rover': 'Land Rover',
   'alfa romeo': 'Alfa Romeo',
   'great wall': 'Great Wall',
+  peugot: 'Peugeot',
+  peugueot: 'Peugeot',
+  renaul: 'Renault',
+  chevrole: 'Chevrolet',
+  volswagen: 'Volkswagen',
+  volskwagen: 'Volkswagen',
+  wolkswagen: 'Volkswagen',
 };
+// Muchos escriben solo el modelo ("Gol Trend"): la marca se sabe igual.
+const MODELOS = {
+  Volkswagen: 'gol trend voyage suran fox amarok vento bora polo virtus t-cross nivus taos saveiro tiguan up passat golf',
+  Fiat: 'cronos palio siena uno punto argo toro strada mobi fiorino ducato idea stilo pulse qubo linea',
+  Chevrolet: 'corsa onix prisma cruze spin tracker agile aveo celta astra vectra meriva zafira s10 classic cobalt captiva',
+  Ford: 'fiesta focus ka ecosport ranger mondeo kuga escort falcon transit territory maverick',
+  Renault: 'clio kangoo sandero logan duster megane fluence symbol captur oroch kwid stepway alaskan trafic master',
+  Peugeot: '106 206 207 208 301 306 307 308 405 408 504 505 2008 3008 5008 partner boxer expert',
+  Citroën: 'c3 c4 c5 berlingo xsara picasso jumper jumpy aircross c-elysee',
+  Toyota: 'corolla hilux etios yaris sw4 rav4 camry',
+  Honda: 'civic fit city accord hr-v cr-v hrv crv',
+  Nissan: 'versa march sentra tiida frontier kicks note x-trail',
+  Jeep: 'renegade compass cherokee wrangler',
+  Suzuki: 'swift vitara jimny',
+  Hyundai: 'tucson creta i10 i20 i30 santa-fe h1',
+  Kia: 'sportage cerato picanto rio sorento',
+};
+for (const [marca, modelos] of Object.entries(MODELOS)) for (const m of modelos.split(' ')) MARCAS[m] ||= marca;
+
 export function marcaDe(a) {
   const palabras = fold(a?.modelo).split(/\s+/).filter(Boolean);
   if (!palabras.length) return '';
   const dos = palabras.slice(0, 2).join(' ');
   if (MARCAS[dos]) return MARCAS[dos];
   if (palabras[0] === 'mercedes' && palabras[1] === 'benz') return 'Mercedes-Benz';
-  if (MARCAS[palabras[0]]) return MARCAS[palabras[0]];
+  if (Object.hasOwn(MARCAS, palabras[0])) return MARCAS[palabras[0]];
   const p = palabras[0];
   return p.length <= 3 ? p.toUpperCase() : p.charAt(0).toUpperCase() + p.slice(1);
 }
@@ -566,6 +614,12 @@ function fallasDelAuto(autoId) {
     }
   }
   return out;
+}
+
+// Una falla que se volvió a anotar en una visita más nueva: vale la de esa visita.
+export function anotacionActual(autoId, it, diag) {
+  if (hecho(it) || it.estado === 'bien') return { it, diag };
+  return fallasDelAuto(autoId).find((x) => fold(x.it.texto) === fold(it.texto)) || { it, diag };
 }
 
 // Lo que falta hacer en el vehículo, de todas las visitas: rojo primero, después lo más nuevo.
