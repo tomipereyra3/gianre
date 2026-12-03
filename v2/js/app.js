@@ -1293,7 +1293,6 @@ function nuevoDiagnostico(a) {
   }
   S.save();
   diagEditable = d.id;
-  diagListo = null;
   return d;
 }
 
@@ -1477,15 +1476,14 @@ function camposAuto({ patente, auto, nombre = '', telefono = '', email = '', ani
 
 // ---------- Diagnóstico: se escribe como un mensaje de WhatsApp, una falla por renglón
 
-// El que se está escribiendo, y el que se dio por listo sin enviarlo.
+// El ya enviado que se está corrigiendo.
 let diagEditable = null;
-let diagListo = null;
 
-// Con algo escrito y enviado (o ya con arreglos hechos) se abre para tildar; si no, para escribir.
-const seEscribe = (d) => diagEditable === d.id || S.vacio(d) || !(d.enviado || diagListo === d.id || d.items.some(S.hecho));
+// Sin enviar, se escribe. Enviado, se lee (salvo que lo estén corrigiendo).
+const seEscribe = (d) => diagEditable === d.id || S.vacio(d) || !d.enviado;
 
 function pantallaDiagnostico(d, a) {
-  const partes = seEscribe(d) ? editorPartes(d, a) : trabajoPartes(d, a);
+  const partes = seEscribe(d) ? editorPartes(d, a) : enviadoPartes(d, a);
   return h(
     'div',
     { class: `screen vehiculo sin-cabecera diag ${partes.clase}` },
@@ -1543,7 +1541,7 @@ function eliminarDiagnostico(d, a) {
     const deshacer = S.borrarDiag(d.id);
     S.save();
     salir = null;
-    diagEditable = diagListo = null;
+    diagEditable = null;
     volver(`/auto/${a.id}`);
     if (tenia)
       snack('Diagnóstico eliminado', 'Deshacer', () => {
@@ -1561,12 +1559,12 @@ function eliminarDiagnostico(d, a) {
   });
 }
 
-const cabezaDiag = (a, abajo, boton) =>
+const cabezaTrabajo = (a, titulo, abajo, boton) =>
   h(
     'header',
     { class: 'diag-cab' },
     iconBtn('back', 'Volver', () => volver(`/auto/${a.id}`)),
-    h('div', { class: 'diag-tit' }, h('h1', null, 'Diagnóstico'), abajo),
+    h('div', { class: 'diag-tit' }, h('h1', null, titulo), abajo),
     boton,
   );
 
@@ -1581,7 +1579,7 @@ function editorPartes(d, a) {
     confirmar();
     if (S.vacio(d)) S.borrarDiag(d.id);
     S.save();
-    diagEditable = diagListo = null;
+    diagEditable = null;
   };
   // Se guarda solo con cada cambio; la marca "Guardado" lo hace visible.
   const marcaGuardado = h('small', { class: 'guardado', hidden: true }, icon('check'), 'Guardado');
@@ -1625,7 +1623,7 @@ function editorPartes(d, a) {
     d.items.push(it);
     guardar();
     lista.append(filaItem(it, true));
-    pintarBotones();
+    sumar();
   }
 
   function filaItem(it, animar = false) {
@@ -1729,7 +1727,7 @@ function editorPartes(d, a) {
     d.items.splice(i, 1);
     guardar();
     filas.get(it.id)?.remove();
-    pintarBotones();
+    sumar();
     if (conDeshacer && it.texto.trim()) {
       snack(`Falla quitada: “${it.texto.trim()}”`, 'Deshacer', () => {
         if (!S.getDiag(d.id)) return;
@@ -1738,7 +1736,7 @@ function editorPartes(d, a) {
         // Si la pantalla se redibujó mientras tanto, se vuelve a dibujar con la falla.
         if (!lista.isConnected) return refrescar();
         for (const x of d.items) if (filas.get(x.id)) lista.append(filas.get(x.id));
-        pintarBotones();
+        sumar();
       });
     }
   }
@@ -1768,7 +1766,7 @@ function editorPartes(d, a) {
       oninput: (e) => {
         d.nota = e.target.value;
         guardar();
-        pintarBotones();
+        sumar();
       },
     }),
   );
@@ -1854,28 +1852,25 @@ function editorPartes(d, a) {
   // Diagnóstico nuevo: el teclado ya abierto, listo para escribir.
   if (!d.items.length) enfocar = nuevoItem;
 
-  // "Listo": amarillo al corregir uno enviado; gris si todavía falta enviarlo.
-  const listo = h(
-    'button',
-    {
-      class: `btn btn-listo ${d.enviado ? 'btn-primary' : 'btn-gris'}`,
-      type: 'button',
-      onclick: () => {
-        confirmar();
-        S.save();
-        diagEditable = null;
-        diagListo = d.id;
-        refrescar();
-        scrollTo(0, 0);
-      },
-    },
-    icon('check'),
-    'Listo',
-  );
-  function pintarBotones() {
-    listo.hidden = S.vacio(d);
-    sumar();
-  }
+  // "Listo": para terminar de corregir uno que ya se envió.
+  const listo = d.enviado
+    ? h(
+        'button',
+        {
+          class: 'btn btn-listo btn-primary',
+          type: 'button',
+          onclick: () => {
+            confirmar();
+            S.save();
+            diagEditable = null;
+            refrescar();
+            scrollTo(0, 0);
+          },
+        },
+        icon('check'),
+        'Listo',
+      )
+    : null;
 
   const cuerpo = h(
     'div',
@@ -1901,8 +1896,8 @@ function editorPartes(d, a) {
     ),
   );
   const abajo = tarjetaEnvio(true);
-  pintarBotones();
-  return { cuerpo: [cabezaDiag(a, marcaGuardado, listo), cuerpo], abajo, clase: 'editor' };
+  sumar();
+  return { cuerpo: [cabezaTrabajo(a, 'Diagnóstico', marcaGuardado, listo), cuerpo], abajo, clase: 'editor' };
 }
 
 const textoHecho = (it) => {
@@ -1910,7 +1905,62 @@ const textoHecho = (it) => {
   return S.isoLocal(it.resultadoFecha) === S.isoLocal(Date.now()) ? 'Hecho hoy' : `Hecho el ${S.fmtFecha(it.resultadoFecha)}`;
 };
 
-// ---------- El trabajo: las mismas fallas, para tildar lo que se va haciendo
+// ---------- Diagnóstico ya enviado: se lee, no se toca. El lápiz lo abre para corregir.
+
+// Acá no dice si ya se hizo: eso está en Reparación.
+const filaLeida = (it) =>
+  h(
+    'div',
+    { class: 'falla leida', 'data-estado': it.estado },
+    h('span', { class: 'falla-punto', 'aria-hidden': 'true' }, h('i', { class: 'dot' })),
+    h('div', { class: 'falla-cuerpo' }, h('b', null, it.texto.trim()), h('span', { class: 'falla-estado' }, S.ESTADO_LABEL[it.estado])),
+    it.precio ? h('span', { class: 'arreglo-precio' }, S.fmtPrecio(it.precio)) : null,
+  );
+
+function enviadoPartes(d, a) {
+  salir = () => {
+    diagEditable = null;
+  };
+  const items = S.porSemaforo(d.items.filter((i) => i.texto.trim()));
+  const total = S.suma(items);
+  const cuerpo = h(
+    'div',
+    { class: 'diag-leido' },
+    h('section', { class: 'tarjeta-fallas', 'aria-label': 'Fallas' }, items.map(filaLeida)),
+    d.km ? h('div', { class: 'km-fila' }, h('span', null, 'Kilómetros'), h('b', null, S.fmtKm(d.km))) : null,
+    (d.nota || '').trim() ? h('p', { class: 'nota-leida' }, d.nota.trim()) : null,
+  );
+  const abajo = h(
+    'div',
+    { class: 'envio' },
+    total ? h('div', { class: 'envio-total' }, h('span', null, 'Total'), h('b', null, S.fmtPrecio(total))) : null,
+    h(
+      'div',
+      { class: 'envio-botones' },
+      h('button', { class: 'btn btn-wa', type: 'button', onclick: () => enviar(d, esCompu.matches ? formatoPrevia : 'png') }, icon('wa'), 'Enviar de nuevo'),
+      botonMas(() => [opcionMail(d), opcionImprimir(d), opcionEliminar(d, a)]),
+    ),
+  );
+  return {
+    cuerpo: [
+      cabezaTrabajo(
+        a,
+        'Diagnóstico',
+        h('small', { class: 'enviado' }, icon('check'), `Enviado el ${S.fmtFecha(d.enviado)}`),
+        iconBtn('edit', 'Editar diagnóstico', () => {
+          diagEditable = d.id;
+          refrescar();
+          scrollTo(0, 0);
+        }),
+      ),
+      cuerpo,
+    ],
+    abajo,
+    clase: 'angosto',
+  };
+}
+
+// ---------- Reparación: lo que falta hacer en el auto y lo que ya se hizo
 
 function tildar(it, diag) {
   const antes = { resultado: it.resultado, resultadoFecha: it.resultadoFecha, resultadoKm: it.resultadoKm ?? null };
@@ -1920,40 +1970,36 @@ function tildar(it, diag) {
   it.resultadoKm = estaba || !S.vigente(diag) ? null : diag.km || null;
   S.save();
   refrescar();
-  // Al destildar se pierden la fecha y los km que se hayan puesto: se puede volver atrás.
-  if (estaba)
-    snack('Quedó pendiente', 'Deshacer', () => {
-      Object.assign(it, antes);
-      S.save();
-      refrescar();
-    });
+  snack(estaba ? 'Quedó pendiente' : `Hecho: ${it.texto.trim()}`, 'Deshacer', () => {
+    Object.assign(it, antes);
+    S.save();
+    refrescar();
+  });
 }
 
-function filaTrabajo(a, it0, diag0, conPrecio = true) {
-  const { it, diag } = S.anotacionActual(a.id, it0, diag0);
+function filaArreglo(a, it, diag) {
   const hecha = S.hecho(it);
-  const texto = it0.texto.trim();
-  const bien = it.estado === 'bien' && !hecha;
+  const texto = it.texto.trim();
+  // Lo presupuestado hace mucho va sin precio: se vuelve a presupuestar.
+  const precio = it.precio && (hecha || S.vigente(diag));
   const datos = [
     h('span', { class: 'arreglo-texto' }, h('b', null, texto), h('small', null, hecha ? textoHecho(it) : S.ESTADO_LABEL[it.estado])),
-    conPrecio && it0.precio ? h('span', { class: 'arreglo-precio' }, S.fmtPrecio(it0.precio)) : null,
+    precio ? h('span', { class: 'arreglo-precio' }, S.fmtPrecio(it.precio)) : null,
   ];
   return h(
     'div',
     { class: `arreglo${hecha ? ' hecho' : ''}`, 'data-estado': hecha ? 'bien' : it.estado },
-    bien
-      ? h('span', { class: 'arreglo-tilde', 'aria-hidden': 'true' }, h('i', { class: 'dot' }))
-      : h(
-          'button',
-          {
-            class: 'arreglo-tilde',
-            type: 'button',
-            'aria-pressed': String(hecha),
-            'aria-label': hecha ? `Hecho: ${texto}. Tocá para deshacer.` : `Marcar como hecho: ${texto}`,
-            onclick: () => tildar(it, diag),
-          },
-          h('i', null, icon('check')),
-        ),
+    h(
+      'button',
+      {
+        class: 'arreglo-tilde',
+        type: 'button',
+        'aria-pressed': String(hecha),
+        'aria-label': hecha ? `Hecho: ${texto}. Tocá para deshacer.` : `Marcar como hecho: ${texto}`,
+        onclick: () => tildar(it, diag),
+      },
+      h('i', null, icon('check')),
+    ),
     // Lo hecho se puede tocar para corregir la fecha, los km o el precio.
     hecha
       ? h('button', { class: 'arreglo-datos', type: 'button', 'aria-label': `Corregir ${texto}`, onclick: () => corregirHecho(a, it) }, datos)
@@ -1961,76 +2007,41 @@ function filaTrabajo(a, it0, diag0, conPrecio = true) {
   );
 }
 
-function trabajoPartes(d, a) {
-  salir = () => {
-    diagEditable = diagListo = null;
-  };
-  const ultimo = S.diagsDe(a.id).find((x) => !S.vacio(x)) === d;
-  const items = S.porSemaforo(d.items.filter((i) => i.texto.trim()));
-  const propias = new Set(items.map((i) => S.fold(i.texto)));
-  const hoy = S.isoLocal(Date.now());
-  // En el último diagnóstico se ve también lo que quedó pendiente de visitas anteriores.
-  const deAntes = ultimo
-    ? [
-        ...S.pendientesAuto(a.id).filter((x) => x.diag !== d),
-        ...S.hechosAuto(a.id).filter(
-          (x) => x.diag !== d && S.isoLocal(x.it.resultadoFecha || 0) === hoy && S.isoLocal(x.diag.fecha) !== hoy && !propias.has(S.fold(x.it.texto)),
-        ),
-      ]
-    : [];
-  const actuales = items.map((i) => S.anotacionActual(a.id, i, d).it);
-  const recientes = new Set(S.hechosRecientes(a.id).map((x) => x.it));
-  const hechos = actuales.filter(S.hecho);
-  const falta = S.suma(items.filter((i, k) => i.estado !== 'bien' && !S.hecho(actuales[k])));
-  const conFalta = hechos.length && falta && S.vigente(d);
-  const monto = conFalta ? falta : S.suma(items);
-  const hayParaContar = [...hechos, ...deAntes.map((x) => x.it)].some((i) => recientes.has(i));
-  const compartirla = () => enviar(d, esCompu.matches ? formatoPrevia : 'png');
-  const editar = () => {
-    diagEditable = d.id;
-    refrescar();
-    scrollTo(0, 0);
-  };
-  const cabeza = cabezaDiag(
-    a,
-    d.enviado
-      ? h('small', { class: 'enviado' }, icon('check'), `Enviado el ${S.fmtFecha(d.enviado)}`)
-      : h('small', null, S.fmtFecha(d.fecha)),
-    iconBtn('edit', 'Editar diagnóstico', editar),
-  );
-  const cuerpo = h(
-    'div',
-    { class: 'trabajo-cuerpo' },
-    h('section', { class: 'tarjeta-fallas', 'aria-label': 'Arreglos' }, items.map((i) => filaTrabajo(a, i, d))),
-    deAntes.length
+function pantallaReparacion(a) {
+  const pend = S.pendientesAuto(a.id);
+  const hechos = S.hechosRecientes(a.id);
+  const falta = S.suma(pend.filter((x) => S.vigente(x.diag)).map((x) => x.it));
+  const grupo = (tit, lista) =>
+    lista.length
       ? [
-          h('h2', { class: 'de-antes' }, 'De antes'),
-          h('section', { class: 'tarjeta-fallas', 'aria-label': 'Pendientes de antes' }, deAntes.map((x) => filaTrabajo(a, x.it, x.diag, S.vigente(x.diag)))),
+          h('h2', { class: 'grupo-tit' }, tit),
+          h('section', { class: 'tarjeta-fallas', 'aria-label': tit }, lista.map((x) => filaArreglo(a, x.it, x.diag))),
         ]
-      : null,
-    (d.nota || '').trim() ? h('p', { class: 'nota-leida' }, d.nota.trim()) : null,
-  );
-  const abajo = h(
+      : null;
+  return h(
     'div',
-    { class: 'envio' },
-    monto ? h('div', { class: 'envio-total' }, h('span', null, conFalta ? 'Falta' : 'Total'), h('b', null, S.fmtPrecio(monto))) : null,
-    h(
-      'div',
-      { class: 'envio-botones' },
-      hayParaContar
-        ? h('button', { class: 'btn btn-wa', type: 'button', onclick: () => enviarResumen(a) }, icon('wa'), 'Enviar lo arreglado')
-        : h('button', { class: 'btn btn-wa', type: 'button', onclick: compartirla }, icon('wa'), d.enviado ? 'Enviar de nuevo' : 'Enviar por WhatsApp'),
-      botonMas(() => [
-        hayParaContar
-          ? { icono: 'wa', texto: d.enviado ? 'Enviar presupuesto de nuevo' : 'Enviar presupuesto', directo: true, hacer: compartirla }
-          : null,
-        opcionMail(d),
-        opcionImprimir(d),
-        opcionEliminar(d, a),
-      ]),
-    ),
+    { class: 'screen vehiculo sin-cabecera diag angosto reparacion' },
+    cabezaTrabajo(a, 'Reparación', null, null),
+    pend.length || hechos.length ? [grupo('Para hacer', pend), grupo('Hecho', hechos)] : h('p', { class: 'nada' }, 'No hay nada para hacer'),
+    hechos.length || falta
+      ? h(
+          'div',
+          { class: 'bottombar' },
+          h(
+            'div',
+            { class: 'envio' },
+            falta ? h('div', { class: 'envio-total' }, h('span', null, 'Falta'), h('b', null, S.fmtPrecio(falta))) : null,
+            hechos.length
+              ? h(
+                  'div',
+                  { class: 'envio-botones' },
+                  h('button', { class: 'btn btn-wa', type: 'button', onclick: () => enviarResumen(a) }, icon('wa'), 'Enviar lo arreglado'),
+                )
+              : null,
+          ),
+        )
+      : null,
   );
-  return { cuerpo: [cabeza, cuerpo], abajo, clase: 'diag-trabajo' };
 }
 
 // Un arreglo ya hecho: cambiar la fecha, los km o lo que se cobró.
@@ -2297,7 +2308,7 @@ function enviar(d, formato, modo = 'diagnostico') {
     else {
       d.enviado = Date.now();
       d.enviadoPor = 'whatsapp';
-      diagEditable = diagListo = null;
+      diagEditable = null;
     }
     S.save();
     // El vehículo pasa a "Esperando respuesta": se redibuja para que se vea.
@@ -2345,23 +2356,52 @@ function pintarOpciones(el, repintar) {
   );
 }
 
-// ---------- Vehículo: sus datos, el cliente y el historial clínico
-
-// El diagnóstico donde está lo pendiente: si quedó repartido en varios, el último (ahí se ve todo).
-function diagDePendientes(a, pend) {
-  const diags = [...new Set(pend.map((x) => x.diag))];
-  return diags.length === 1 ? diags[0] : S.diagsDe(a.id).find((d) => !S.vacio(d));
-}
+// ---------- Vehículo: sus datos, el cliente, el trabajo (Diagnóstico y Reparación) y el historial
 
 function vehiculo(id, tab, diagId) {
   const a = S.getAuto(id);
   if (!a) return null;
-  if (tab === 'diagnostico' || tab === 'reparacion') {
-    const d = diagId ? S.getDiag(diagId) : tab === 'reparacion' ? diagDePendientes(a, S.pendientesAuto(a.id)) : S.diagsDe(a.id)[0];
+  if (tab === 'reparacion') return pantallaReparacion(a);
+  if (tab === 'diagnostico') {
+    const d = diagId ? S.getDiag(diagId) : S.diagsDe(a.id)[0];
     if (d && d.autoId === a.id) return pantallaDiagnostico(d, a);
     if (diagId) return null;
   }
   return pantallaAuto(a);
+}
+
+// Las dos partes del trabajo, siempre en el mismo lugar y con su nombre.
+function pasosAuto(a) {
+  const d = S.diagsDe(a.id).find((x) => !S.vacio(x));
+  if (!d) return null;
+  const pend = S.pendientesAuto(a.id).length;
+  const hechos = S.hechosAuto(a.id).length;
+  const fila = (ic, nombre, estado, tono, ir) =>
+    h(
+      'button',
+      { class: 'paso', type: 'button', onclick: () => go(ir) },
+      icon(ic),
+      h('span', { class: 'paso-texto' }, h('b', null, nombre), estado ? h('small', { 'data-tono': tono }, estado) : null),
+      icon('chevron'),
+    );
+  return h(
+    'nav',
+    { class: 'pasos', 'aria-label': 'Trabajo' },
+    fila(
+      'clipboard',
+      'Diagnóstico',
+      d.enviado ? `Enviado el ${S.fmtFecha(d.enviado)}` : 'Falta enviar',
+      d.enviado ? '' : 'enviar',
+      `/auto/${a.id}/diagnostico/${d.id}`,
+    ),
+    fila(
+      'wrench',
+      'Reparación',
+      pend ? (pend === 1 ? '1 pendiente' : `${pend} pendientes`) : hechos ? 'Todo hecho' : 'Nada para hacer',
+      pend ? 'pendientes' : hechos ? 'hecho' : '',
+      `/auto/${a.id}/reparacion`,
+    ),
+  );
 }
 
 function pantallaAuto(a) {
@@ -2369,6 +2409,9 @@ function pantallaAuto(a) {
   const km = S.ultimoKm(a.id);
   const wa = S.waNumber(c?.telefono);
   const nuevoDiag = () => go(`/auto/${a.id}/diagnostico/${nuevoDiagnostico(a).id}`);
+  const ultimo = S.diagsDe(a.id).find((x) => !S.vacio(x));
+  // Si el de hoy todavía no se envió, se sigue ese: no hace falta otro.
+  const hayDeHoy = ultimo && !ultimo.enviado && S.isoLocal(ultimo.fecha) === S.isoLocal(Date.now());
   return h(
     'div',
     { class: 'screen vehiculo auto-pantalla' },
@@ -2405,8 +2448,11 @@ function pantallaAuto(a) {
             : null,
       ),
     ),
-    seccionHistorial(a, nuevoDiag),
-    h('button', { class: 'fab', type: 'button', 'aria-label': 'Nuevo diagnóstico', onclick: nuevoDiag }, icon('add')),
+    pasosAuto(a),
+    seccionHistorial(a),
+    hayDeHoy
+      ? null
+      : h('div', { class: 'bottombar' }, h('button', { class: 'btn btn-primary', type: 'button', onclick: nuevoDiag }, icon('add'), 'Nuevo diagnóstico')),
   );
 }
 
@@ -2418,9 +2464,7 @@ function faltaEn(a) {
 }
 
 // Historial clínico: una tarjeta por visita, con lo que se arregló y su presupuesto.
-function seccionHistorial(a, nuevoDiag) {
-  const pend = S.pendientesAuto(a.id);
-  const falta = faltaEn(a);
+function seccionHistorial(a) {
   const diags = S.diagsDe(a.id).filter((d) => !S.vacio(d));
   const dias = new Map();
   const dia = (ts) => {
@@ -2462,24 +2506,6 @@ function seccionHistorial(a, nuevoDiag) {
       'div',
       { class: 'sec-head' },
       h('h2', null, 'Historial clínico'),
-      falta
-        ? h(
-            'button',
-            {
-              class: 'pend-chico',
-              type: 'button',
-              'data-falta': falta.clave,
-              onclick: () => {
-                const d = falta.clave === 'enviar' ? S.pasoAuto(a.id).d : diagDePendientes(a, pend);
-                go(`/auto/${a.id}/diagnostico/${d.id}`);
-              },
-            },
-            h('i', { class: 'dot' }),
-            falta.texto,
-            icon('chevron'),
-          )
-        : null,
-      h('button', { class: 'btn btn-primary btn-sm solo-compu', type: 'button', onclick: nuevoDiag }, icon('add'), 'Nuevo diagnóstico'),
     ),
     grupos.length
       ? h(

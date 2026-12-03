@@ -616,12 +616,6 @@ function fallasDelAuto(autoId) {
   return out;
 }
 
-// Una falla que se volvió a anotar en una visita más nueva: vale la de esa visita.
-export function anotacionActual(autoId, it, diag) {
-  if (hecho(it) || it.estado === 'bien') return { it, diag };
-  return fallasDelAuto(autoId).find((x) => fold(x.it.texto) === fold(it.texto)) || { it, diag };
-}
-
 // Lo que falta hacer en el vehículo, de todas las visitas: rojo primero, después lo más nuevo.
 export const pendientesAuto = (autoId) =>
   fallasDelAuto(autoId)

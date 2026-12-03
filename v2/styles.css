@@ -6375,11 +6375,11 @@ button.row-main {
     border-radius: 26px;
   }
 
-  .screen.diag-trabajo {
+  .screen.angosto {
     max-width: 760px !important;
   }
 
-  .screen.diag-trabajo > .bottombar {
+  .screen.angosto > .bottombar {
     position: sticky;
     bottom: 20px;
     width: auto;
@@ -6387,7 +6387,7 @@ button.row-main {
     background: none;
   }
 
-  .screen.diag-trabajo > .bottombar .envio {
+  .screen.angosto > .bottombar .envio {
     border-radius: 26px;
     padding: 18px;
   }
@@ -6421,5 +6421,166 @@ button.row-main {
 
   .bar-h1 {
     font-size: 34px;
+  }
+}
+
+/* ---------- Diagnóstico y Reparación: dos entradas con nombre, en la pantalla del auto */
+.pasos {
+  margin: 12px 16px 0;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.paso {
+  width: 100%;
+  min-height: 74px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px 10px 18px;
+  text-align: left;
+}
+
+.paso + .paso {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.paso:active {
+  background: var(--surface-2);
+}
+
+.paso > .icon:first-child {
+  width: 26px;
+  height: 26px;
+  color: var(--accent);
+}
+
+.paso > .icon:last-child {
+  color: var(--faint);
+}
+
+.paso-texto {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.paso-texto b {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.paso-texto small {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.paso-texto [data-tono='enviar'] { color: var(--accent); }
+.paso-texto [data-tono='pendientes'] { color: var(--pronto-text); }
+.paso-texto [data-tono='hecho'] { color: var(--bien-text); }
+
+.auto-pantalla > .bottombar {
+  margin-top: auto;
+}
+
+.screen.auto-pantalla {
+  padding-bottom: 0;
+}
+
+.auto-pantalla > .bottombar .btn {
+  height: 60px;
+  border-radius: 30px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.auto-pantalla > .sec.historial:last-child {
+  padding-bottom: 40px;
+}
+
+.grupo-tit {
+  margin: 14px 20px 4px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.diag-cab + .grupo-tit {
+  margin-top: 4px;
+}
+
+.nada {
+  padding: 24px 20px;
+  color: var(--muted);
+}
+
+/* Diagnóstico enviado: se lee */
+.falla.leida {
+  padding-right: 16px;
+}
+
+.falla.leida:last-child {
+  border-bottom: 0;
+}
+
+.falla.leida .falla-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.falla.leida b {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.falla.leida .falla-estado,
+.falla.leida .falla-hecha {
+  min-height: 0;
+}
+
+.falla.leida .arreglo-precio {
+  flex: none;
+  padding-left: 8px;
+}
+
+.km-fila b {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+@media (min-width: 1024px) {
+  .pasos {
+    margin: 12px 20px 0;
+  }
+
+  .paso:hover {
+    background: var(--surface-2);
+  }
+
+  .screen.auto-pantalla > .bottombar {
+    width: auto;
+    margin: auto 20px 0;
+    padding: 24px 0 8px;
+    background: linear-gradient(to top, var(--bg) 60%, transparent);
+  }
+}
+
+/* El aviso de abajo no tapa el total ni el botón verde */
+body:has(.screen.diag > .bottombar) .snack {
+  bottom: calc(160px + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 1024px) {
+  body.con-menu:has(.screen.diag > .bottombar) .snack {
+    bottom: 170px;
   }
 }
