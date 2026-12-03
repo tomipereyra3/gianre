@@ -673,6 +673,14 @@ export function crearAuto({ patente = '', modelo = '', anio = '', clienteId = nu
   return a;
 }
 
+// Número del remito: el que sigue al más alto del taller (o al más alto que usó este equipo).
+export const siguienteRemito = () => 1 + Math.max(meta.remito || 0, ...db.diagnosticos.map((d) => d.remito || 0));
+export function numerarRemito(d, numero) {
+  d.remito ||= numero;
+  meta.remito = Math.max(meta.remito || 0, d.remito);
+  guardarMeta();
+}
+
 export function nuevoDiag(autoId) {
   const d = { id: uid(), autoId, fecha: Date.now(), km: null, items: [], nota: '', enviado: null };
   db.diagnosticos.push(d);

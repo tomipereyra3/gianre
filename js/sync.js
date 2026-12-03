@@ -137,6 +137,7 @@ async function usarClave(clave) {
   S.sync.clave = clave;
   S.sync.version = 0;
   delete S.sync.recuperacion; // de una versión anterior: ya no existe
+  delete S.sync.remito;
   S.sync.sinAcceso = false;
   if (S.db.taller) S.db.taller.act = 0;
   S.marcarTodo({ menosTaller: true });

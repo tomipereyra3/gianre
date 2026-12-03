@@ -4970,3 +4970,106 @@ button.row-main {
   font-size: 15px;
   color: var(--muted);
 }
+
+/* ---------- Agregar vehículo: la flecha al lado del título (compu) */
+.home-saludo.con-volver {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ---------- Enviar por mail: el remito como lo recibe el cliente */
+.screen.mail {
+  padding-bottom: calc(110px + env(safe-area-inset-bottom));
+}
+
+.label-chico {
+  margin: 16px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.remito-hojas {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.remito-hojas canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+
+/* ---------- Imprimir el remito: en el papel sale solo la hoja */
+#impresion {
+  display: none;
+}
+
+@page {
+  size: A4;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+
+  body > *:not(#impresion) {
+    display: none !important;
+  }
+
+  #impresion {
+    display: block;
+  }
+
+  #impresion img {
+    display: block;
+    width: 210mm;
+    height: 296.5mm;
+    break-after: page;
+  }
+
+  #impresion img:last-child {
+    break-after: auto;
+  }
+}
+
+/* Tres botones de envío en el celular: más chicos, así entra el texto de WhatsApp. */
+@media (max-width: 430px) {
+  .envio-botones {
+    gap: 8px;
+  }
+
+  .envio-botones .btn {
+    padding: 0 10px;
+    gap: 7px;
+    font-size: 15.5px;
+  }
+
+  .envio-botones .btn .icon {
+    width: 20px;
+    height: 20px;
+    flex: none;
+  }
+
+  .envio-botones .envio-mail {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+.screen.mail .fields {
+  margin-top: 14px;
+}
+
+.home-saludo.con-volver .icon-btn {
+  align-items: center;
+  justify-content: center;
+}

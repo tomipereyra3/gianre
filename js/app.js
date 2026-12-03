@@ -1,6 +1,6 @@
 import * as S from './store.js';
 import { h, fill, icon, plate, avatar, field, input, autosize, snack, cerrarSnackViejo } from './ui.js';
-import { dibujarImagenes, dibujarPDF, archivoPNG, archivoPDF, FUENTES } from './report.js';
+import { dibujarImagenes, dibujarPDF, dibujarRemito, archivoPNG, archivoPDF, FUENTES } from './report.js';
 import * as Sync from './sync.js';
 import { iniciarClarity } from './clarity.js';
 
@@ -49,6 +49,7 @@ const rutas = [
   [/^\/auto\/(\w+)(?:\/(resumen|diagnostico|reparacion|historial))?(?:\/(\w+))?$/, vehiculo],
   [/^\/cliente\/(\w+)$/, fichaCliente],
   [/^\/diag\/(\w+)$/, (id) => S.getDiag(id) && vehiculo(S.getDiag(id).autoId, 'diagnostico', id)],
+  [/^\/mail\/(\w+)$/, pantallaMail],
   [/^\/ajustes$/, ajustes],
 ];
 
@@ -98,6 +99,7 @@ function irA(r) {
 const animarPantallas = () =>
   !matchMedia('(prefers-reduced-motion: reduce)').matches && !matchMedia('(min-width: 1024px)').matches;
 let transiciones = 0;
+const PESTANA_AUTOS = ['/', '/vehiculos', '/nuevo'];
 const CLASES_PASO = ['entra', 'entra-adelante', 'entra-atras', 'entra-pestana'];
 
 function render({ pop = false, mantener = false, nav = pop ? 'atras' : null } = {}) {
@@ -111,7 +113,11 @@ function render({ pop = false, mantener = false, nav = pop ? 'atras' : null } = 
   quitarCapa();
   if (!misma) salir?.();
   salir = null;
+  const previa = rutaActual;
   rutaActual = ruta();
+  // El buscador y el "+" son la misma pestaña: no se desliza de una a otra.
+  const mismaPestana = !!previa && previa !== rutaActual && PESTANA_AUTOS.includes(previa) && PESTANA_AUTOS.includes(rutaActual);
+  if (mismaPestana) nav = null;
   if (rutaActual === '/' || rutaActual === '/vehiculos') seccionBase = '/';
   menuAuto = null;
   let el = null;
@@ -138,7 +144,7 @@ function render({ pop = false, mantener = false, nav = pop ? 'atras' : null } = 
   for (const s of app.querySelectorAll('.screen.sale')) s.remove();
   const viejo = app.querySelector('.screen');
   // Redibujar la misma pantalla no la hace aparecer de nuevo: así no parpadea.
-  if (mantener) el.classList.add('quieta');
+  if (mantener || mismaPestana) el.classList.add('quieta');
   // Si la pantalla nueva abre el teclado, va sin animación: iOS solo lo abre en el mismo toque.
   if (viejo && nav && !mantener && !enfocar && !arrancando && animarPantallas()) {
     // Se mueven las dos pantallas de verdad (no fotos): al terminar no hay salto ni recarga.
@@ -1254,11 +1260,8 @@ let busqueda = '';
 let nuevoCon = null;
 let marcaFiltro = '';
 
-function vehiculos() {
-  const autos = S.db.autos;
-  const lista = h('div', { class: 'autos' });
-
-  // Marcas: solo si hay más de una. "Todas" primero, después las más cargadas.
+// Marcas: solo si hay más de una. "Todas" primero, después las más cargadas.
+function filtroMarcas(autos, alCambiar) {
   const cuenta = new Map();
   for (const a of autos) {
     const m = S.marcaDe(a);
@@ -1280,7 +1283,7 @@ function vehiculos() {
             onclick: () => {
               marcaFiltro = m;
               pintarMarcas();
-              dibujar();
+              alCambiar();
             },
           },
           label,
@@ -1288,6 +1291,14 @@ function vehiculos() {
         ),
       ),
     );
+  pintarMarcas();
+  return filtro;
+}
+
+function vehiculos() {
+  const autos = S.db.autos;
+  const lista = h('div', { class: 'autos' });
+  const filtro = filtroMarcas(autos, () => dibujar());
 
   const filaCrear = (t) => {
     const esPatente = S.parecePatente(t);
@@ -1299,7 +1310,7 @@ function vehiculos() {
         type: 'button',
         onclick: () => {
           nuevoCon = base;
-          irA('/nuevo');
+          go('/nuevo');
         },
       },
       h('span', { class: 'auto-id' }, esPatente ? plate(base.patente) : h('span', { class: 'avatar persona-nueva' }, icon('personaMas'))),
@@ -1327,7 +1338,6 @@ function vehiculos() {
     );
   };
 
-  pintarMarcas();
   dibujar();
 
   return h(
@@ -1384,9 +1394,12 @@ function vacioInicio() {
 // ---------- Nuevo diagnóstico: un solo dato (patente o cliente) y a escribir
 
 function nuevo() {
-  let q = '';
-  const pantalla = h('div', { class: 'screen angosta nuevo-diag' });
-  const resultados = h('div');
+  // Lo que ya se había escrito en el buscador sigue escrito.
+  let q = busqueda;
+  const desdeBuscador = !!nuevoCon;
+  const pantalla = h('div', { class: 'screen nuevo-diag' });
+  const resultados = h('div', { class: 'autos' });
+  const filtro = filtroMarcas(S.db.autos, () => actualizar());
 
   const campo = h('input', {
     placeholder: 'Patente o nombre del cliente',
@@ -1418,7 +1431,7 @@ function nuevo() {
     const exacto = esPatente
       ? S.autoPorPatente(qp)
       : S.buscarAutos(t).find(({ c }) => c && S.fold(c.nombre) === S.fold(t))?.a;
-    const matches = S.buscarAutos(t).slice(0, 5);
+    const matches = S.buscarAutos(t).filter(({ a }) => !marcaFiltro || S.marcaDe(a) === marcaFiltro);
     if (exacto) matches.sort((x, y) => (y.a === exacto) - (x.a === exacto));
 
     const puedeCrear = t.length >= 2 && !(esPatente && exacto);
@@ -1431,12 +1444,7 @@ function nuevo() {
     primero = exacto ? () => empezarCon(exacto) : puedeCrear ? crear : matches.length ? () => empezarCon(matches[0].a) : null;
 
     // Primero, agregar lo nuevo. Abajo, lo que ya está cargado.
-    fill(
-      resultados,
-      nueva ? h('div', { class: 'autos' }, nueva) : null,
-      filas.length ? titulo(t ? 'Ya cargados' : 'Vehículos recientes') : null,
-      filas.length ? h('div', { class: 'autos' }, filas) : null,
-    );
+    resultados.replaceChildren(...[nueva, ...filas].filter(Boolean));
   }
 
   // Patente: se ve la patente. Nombre: una persona para sumar como cliente.
@@ -1456,6 +1464,7 @@ function nuevo() {
   }
 
   function empezarCon(a) {
+    busqueda = '';
     const d = S.nuevoDiag(a.id);
     go(`/auto/${a.id}/diagnostico/${d.id}`, { replace: true });
   }
@@ -1467,11 +1476,16 @@ function nuevo() {
   }
 
   function pasoBuscar() {
+    // Es la misma pantalla del buscador: cambia el título y aparece la flecha.
+    pantalla.classList.remove('angosta');
+    pantalla.classList.add('inicio', 'vehiculos');
     fill(
       pantalla,
-      h('div', { class: 'nuevo-titulo tab-titulo' }, h('h1', null, 'Seleccionar vehículo')),
-      h('label', { class: 'buscar-grande' }, icon('search'), campo),
-      h('div', { class: 'lista-nuevo' }, resultados),
+      h('header', { class: 'home-head' }, backBtn('/')),
+      h('div', { class: 'home-saludo con-volver' }, iconBtn('back', 'Volver', () => volver('/'), 'solo-compu'), h('h1', null, 'Agregar vehículo')),
+      h('div', { class: 'search' }, h('label', null, icon('search'), campo)),
+      filtro,
+      resultados,
     );
     actualizar();
   }
@@ -1510,10 +1524,14 @@ function nuevo() {
       empezarCon(a);
     }
 
+    pantalla.classList.remove('inicio', 'vehiculos');
+    pantalla.classList.add('angosta');
     fill(
       pantalla,
       bar(
         iconBtn('back', 'Volver', () => {
+          // Si se vino desde el buscador del inicio, se vuelve ahí.
+          if (desdeBuscador) return volver('/');
           pasoBuscar();
           campo.focus({ preventScroll: true });
         }),
@@ -1573,6 +1591,7 @@ function nuevo() {
     pasoDatos(base);
     enfocar = pantalla.querySelector('.datos-form input');
   } else {
+    campo.value = q;
     pasoBuscar();
     enfocar = campo;
   }
@@ -1869,6 +1888,7 @@ function editorPartes(d, a) {
           d.enviado ? 'Enviar de nuevo' : conPrecios ? 'Enviar presupuesto' : 'Enviar diagnóstico',
         ),
         botonMail(d),
+        botonImprimir(d),
       ),
     );
   }
@@ -2118,6 +2138,7 @@ function diagnosticoCerrado(d, a) {
       { class: 'envio-botones' },
       h('button', { class: 'btn btn-wa', type: 'button', onclick: () => enviar(d, esCompu.matches ? formatoPrevia : 'png') }, icon('wa'), 'Enviar de nuevo'),
       botonMail(d),
+      botonImprimir(d),
     ),
   );
   return { cuerpo: [cabeza, cuerpo], abajo, clase: 'editor cerrado-diag' };
@@ -2134,38 +2155,127 @@ const botonMail = (d) =>
     icon('mail'),
   );
 
-// Segunda opción de envío: un mail al cliente con el detalle (en la compu, además, baja el PDF para adjuntarlo).
+// Imprimir el remito, directo y en blanco y negro.
+const botonImprimir = (d) =>
+  h(
+    'button',
+    { class: 'btn-circulo envio-mail', type: 'button', 'aria-label': 'Imprimir el remito', title: 'Imprimir el remito', onclick: () => imprimirRemito(d) },
+    icon('imprimir'),
+  );
+
+async function imprimirRemito(d) {
+  document.activeElement?.blur?.();
+  if (borradoEnOtro(d)) return;
+  if (S.vacio(d)) return snack('Agregá al menos un ítem para poder imprimirlo');
+  const numero = d.remito || S.siguienteRemito();
+  const hojas = dibujarRemito({ ...datosReporte(d), numero, bn: true });
+  document.getElementById('impresion')?.remove();
+  // Como imágenes: algunos celulares imprimen en blanco lo que está dibujado en pantalla.
+  const imgs = hojas.map((cv) => h('img', { src: cv.toDataURL('image/png'), alt: '' }));
+  const caja = h('div', { id: 'impresion', 'aria-hidden': 'true' }, imgs);
+  document.body.append(caja);
+  await Promise.all(imgs.map((i) => i.decode().catch(() => {})));
+  addEventListener('afterprint', () => caja.remove(), { once: true });
+  window.print();
+  S.numerarRemito(d, numero);
+  S.save();
+}
+
+// Segunda opción de envío: un mail al cliente con el remito en PDF.
 function enviarPorEmail(d) {
   document.activeElement?.blur?.();
   if (borradoEnOtro(d)) return;
   if (S.vacio(d)) return snack('Agregá al menos un ítem para poder enviarlo');
   const a = S.getAuto(d.autoId);
-  const c = S.getCliente(a?.clienteId);
-  // Sin email: se abren los datos con el campo de email listo para escribir.
-  if (!c?.email) return editarDatos(a, 'email');
-  const t = S.db.taller || {};
-  const items = d.items.filter((i) => i.texto.trim());
-  const conPrecios = S.conPrecio(items);
-  const auto = [a.modelo, a.patente ? S.fmtPatente(a.patente) : null].filter(Boolean).join(' · ') || 'tu vehículo';
-  const lineas = [`Hola${c.nombre ? ` ${c.nombre.split(' ')[0]}` : ''},`, '', `Te paso el ${conPrecios ? 'presupuesto' : 'diagnóstico'} de ${auto} del ${S.fmtFecha(d.fecha)}${d.km ? ` (${S.fmtKm(d.km)} km)` : ''}.`];
-  for (const [k, label] of S.ESTADOS) {
-    const grupo = items.filter((i) => i.estado === k);
-    if (!grupo.length) continue;
-    lineas.push('', label.toUpperCase());
-    for (const i of grupo) lineas.push(`• ${i.texto.trim()}${i.precio ? ` — ${S.fmtPrecio(i.precio)}` : ''}`);
-  }
-  if (conPrecios) lineas.push('', `Total: ${S.fmtPrecio(S.suma(items))}`);
-  if ((d.nota || '').trim()) lineas.push('', d.nota.trim());
-  lineas.push('', [t.nombre, t.telefono, t.direccion].filter(Boolean).join('\n'));
-  const asunto = `${conPrecios ? 'Presupuesto' : 'Diagnóstico'} ${a.patente ? S.fmtPatente(a.patente) : a.modelo || ''} · ${t.nombre || 'Taller'}`.replace(/\s+·/, ' ·');
-  if (esCompu.matches) descargar(archivoPDF(dibujarPDF(datosReporte(d)), nombreArchivo(d, 'pdf')));
-  location.href = `mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(lineas.join('\r\n'))}`;
-  d.enviado = Date.now();
-  d.enviadoPor = 'email';
-  diagEditable = null;
+  // Sin cliente: se abren los datos con el campo de email listo para escribir.
+  if (!S.getCliente(a?.clienteId)) return editarDatos(a, 'email');
   S.save();
-  refrescar();
-  snack(esCompu.matches ? 'PDF descargado: adjuntalo al mail' : 'Mail listo para enviar');
+  go('/mail/' + d.id);
+}
+
+function pantallaMail(id) {
+  const d = S.getDiag(id);
+  const a = d && S.getAuto(d.autoId);
+  const c = a && S.getCliente(a.clienteId);
+  if (!c || S.vacio(d)) return null;
+  const campo = input({
+    value: c.email || '',
+    type: 'email',
+    inputmode: 'email',
+    autocomplete: 'off',
+    autocapitalize: 'off',
+    placeholder: 'Ej: martin@gmail.com',
+    enterkeyhint: 'send',
+  });
+  const numero = d.remito || S.siguienteRemito();
+  const hojas = h('div', { class: 'remito-hojas' });
+  requestAnimationFrame(() => fill(hojas, dibujarRemito({ ...datosReporte(d), numero })));
+  const enviarlo = () => {
+    const email = campo.value.trim().toLowerCase();
+    if (!emailValido(email)) {
+      campo.focus();
+      return sacudir(campo);
+    }
+    if (c.email !== email) {
+      c.email = email;
+      S.save();
+    }
+    enviarRemito(d, a, c, numero);
+  };
+  enterPasaA(campo, enviarlo);
+  if (!c.email) enfocar = campo;
+  return h(
+    'div',
+    { class: 'screen angosta mail' },
+    bar(backBtn(`/auto/${a.id}/diagnostico`)),
+    h('div', { class: 'tab-titulo' }, h('h1', null, 'Enviar por mail')),
+    h('div', { class: 'fields pad' }, field('Mail del cliente', campo)),
+    h('div', { class: 'pad' }, h('p', { class: 'label-chico' }, 'Así lo recibe'), hojas),
+    h('div', { class: 'bottombar' }, h('button', { class: 'btn btn-primary', type: 'button', onclick: enviarlo }, icon('mail'), 'Enviar presupuesto'), botonImprimir(d)),
+  );
+}
+
+// En el celular se comparte el PDF (Mail, Gmail…) y el mail del cliente queda copiado para pegarlo.
+// En la compu se descarga el PDF y se abre el mail ya escrito, para adjuntarlo.
+function enviarRemito(d, a, c, numero) {
+  if (borradoEnOtro(d)) return;
+  const t = S.db.taller || {};
+  const patente = a.patente ? S.fmtPatente(a.patente) : '';
+  const nro = String(numero).padStart(5, '0');
+  const nombre = `Presupuesto-${[a.patente, nro].filter(Boolean).join('-')}.pdf`;
+  const file = archivoPDF(dibujarRemito({ ...datosReporte(d), numero }), nombre);
+  const asunto = [`Presupuesto ${patente || a.modelo || ''}`.trim(), t.nombre].filter(Boolean).join(' · ');
+  const auto = [S.nombreAuto(a), patente].filter(Boolean).join(' · ') || 'tu vehículo';
+  const saludo = [
+    `Hola${c.nombre ? ` ${c.nombre.trim().split(' ')[0]}` : ''},`,
+    '',
+    `Te paso el presupuesto de ${auto}. Va adjunto el remito N° ${nro}.`,
+    '',
+    [t.nombre, t.telefono, t.direccion].filter(Boolean).join('\n'),
+  ].join('\n');
+  const listo = (mensaje) => {
+    S.numerarRemito(d, numero);
+    d.enviado = Date.now();
+    d.enviadoPor = 'email';
+    diagEditable = null;
+    S.save();
+    volver(`/auto/${a.id}/diagnostico`);
+    snack(mensaje);
+  };
+  const aMano = () => {
+    descargar(file);
+    location.href = `mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(saludo.replace(/\n/g, '\r\n'))}`;
+    listo('PDF descargado: adjuntalo al mail');
+  };
+  if (esCompu.matches || !navigator.canShare?.({ files: [file] })) return aMano();
+  navigator.clipboard?.writeText(c.email).catch(() => {});
+  // Sincrónico hasta share(): Safari exige que siga "dentro" del toque.
+  navigator.share({ files: [file], title: asunto, text: saludo }).then(
+    () => listo('Enviado. Quedó guardado en el historial'),
+    (e) => {
+      if (e.name !== 'AbortError') aMano();
+    },
+  );
 }
 
 // ---------- Envío

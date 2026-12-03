@@ -1134,6 +1134,278 @@ export function dibujarPDF(datos) {
   return paginas;
 }
 
+// ---------- Remito: lo que se entrega por mail (PDF A4 blanco, con forma de talonario)
+// bn = true: para imprimir en blanco y negro, sin manchas de tinta.
+
+const RW = 794;
+const RH = 1123;
+const RM = 40;
+const RAN = RW - 2 * RM;
+const RESC = 2.25; // ~216 ppp: nítido en pantalla e impreso
+const RT = { tinta: '#141414', gris: '#4A4A4A', linea: '#C4C4BE', banda: '#EDEDE9', numero: '#C8102E' };
+const RPRIO = {
+  urgente: { label: 'Urgente', punto: '#C8102E', texto: '#A50D26' },
+  pronto: { label: 'Pendiente', punto: '#D97A00', texto: '#8A4D00' },
+};
+const RCAB = 172; // encabezado
+const RDATOS = 114; // cliente y vehículo
+const RTIT = 38; // títulos de las columnas
+const RFILA = 43.6; // renglón: entran 13 en una hoja
+const RPRE = 286; // columna del total
+
+// El logo para imprimir: negro sobre blanco. Si es una foto o no tiene transparencia, en grises.
+function logoNegro(logo) {
+  const m = prepararLogo(logo);
+  if (!m) return null;
+  const cv = document.createElement('canvas');
+  cv.width = m.w;
+  cv.height = m.h;
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  c.drawImage(m.img, 0, 0);
+  try {
+    const im = c.getImageData(0, 0, m.w, m.h);
+    const px = im.data;
+    let vacios = 0;
+    for (let i = 3; i < px.length; i += 4) if (px[i] < 30) vacios++;
+    const silueta = !m.recuadro && vacios / (px.length / 4) > 0.15;
+    for (let i = 0; i < px.length; i += 4) {
+      const g = silueta ? 20 : Math.round(0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]);
+      px[i] = px[i + 1] = px[i + 2] = g;
+    }
+    c.putImageData(im, 0, 0);
+  } catch {}
+  return { img: cv, w: m.w, h: m.h, recuadro: true };
+}
+
+export function dibujarRemito(datos) {
+  const { taller, logo, auto, cliente, diag, numero, bn = false } = datos;
+  const p = preparar(datos);
+  const medir = document.createElement('canvas');
+  medir.width = medir.height = 1;
+  let ctx = medir.getContext('2d');
+
+  const x0 = RM;
+  const x1 = RW - RM;
+  const yFin = RH - RM;
+  const yFilas = RM + RCAB + RDATOS + RTIT;
+  const colDet = x0 + 136;
+  const colImp = p.precios ? x1 - 144 : x1;
+
+  // Texto que se achica hasta entrar en su casillero.
+  const justo = (t, x, y, w, peso, fs, color, al = 'left', fuente = f) => {
+    let s = fs;
+    while (s > 8 && ancho(ctx, t, fuente(peso, s)) > w) s -= 0.5;
+    texto(ctx, t, x, y, fuente(peso, s), color, al, 0, 'middle');
+  };
+  const raya = (xa, ya, xb, yb, grosor, color = RT.tinta) => {
+    ctx.fillStyle = color;
+    if (ya === yb) ctx.fillRect(xa, ya - grosor / 2, xb - xa, grosor);
+    else ctx.fillRect(xa - grosor / 2, ya, grosor, yb - ya);
+  };
+
+  // --- Renglones: cada falla con su alto (el texto largo ocupa más de uno).
+  ctx.font = f(500, 16);
+  const filas = p.aResolver.map((it) => {
+    const lineas = wrap(ctx, it.texto.trim(), colImp - colDet - 32);
+    return { it, lineas, alto: Math.max(RFILA, lineas.length * 19.5 + 14) };
+  });
+
+  // --- Pie: observaciones y buen estado a la izquierda. La letra se achica si no entra.
+  const anchoPie = (p.precios ? RAN - RPRE : RAN) - 36;
+  const partes = [
+    ['Observaciones', p.nota],
+    ['Revisado y en buen estado', p.enBuenEstado.map((i) => i.texto.trim()).join(', ')],
+  ].filter(([, t]) => t);
+  let fsPie = 15;
+  let bloques;
+  let altoPie;
+  for (;;) {
+    ctx.font = f(500, fsPie);
+    bloques = partes.map(([titulo, t]) => ({ titulo, lineas: wrap(ctx, t, anchoPie) }));
+    altoPie = bloques.reduce((s, b) => s + 18 + b.lineas.length * fsPie * 1.35, 0) + Math.max(0, bloques.length - 1) * 10 + 28;
+    if (altoPie <= 480 || fsPie <= 8) break;
+    fsPie -= 0.5;
+  }
+  altoPie = Math.max(152, altoPie);
+
+  // --- Hojas: el total va en la última.
+  const suma_ = (l) => l.reduce((s, x) => s + x.alto, 0);
+  const capSigue = yFin - 56 - yFilas;
+  const capUltima = yFin - altoPie - yFilas;
+  const hojas = [[]];
+  for (const fila of filas) {
+    const actual = hojas.at(-1);
+    const queda = filas.slice(filas.indexOf(fila));
+    // Si lo que falta entra entero con el total, se queda en esta hoja.
+    const cabeTodo = suma_(actual) + suma_(queda) <= capUltima + 0.5;
+    if (actual.length && !cabeTodo && suma_(actual) + fila.alto > capSigue) hojas.push([fila]);
+    else actual.push(fila);
+  }
+  if (suma_(hojas.at(-1)) > capUltima + 0.5) {
+    const ultima = hojas.at(-1);
+    const pasa = [];
+    while (ultima.length > 1 && pasa.length < Math.ceil(filas.length / 4) && suma_(pasa) + ultima.at(-1).alto <= capUltima) pasa.unshift(ultima.pop());
+    hojas.push(pasa);
+  }
+
+  const total = cuentas(false, p.vivos, p.aResolver);
+  const fecha = new Date(diag.fecha);
+  const dos = (v) => String(v).padStart(2, '0');
+  const marca = bn ? logoNegro(logo) : prepararLogo(logo);
+
+  function pintarHoja(lista, i) {
+    const n = hojas.length;
+    const esUltima = i === n - 1;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, RW, RH);
+    ctx.save();
+    rr(ctx, x0, RM, RAN, yFin - RM, 12);
+    ctx.clip();
+
+    // Encabezado: logo sobre negro, la X y el número con la fecha.
+    const anchoCol = (RAN - 104) / 2;
+    const xX = x0 + anchoCol;
+    const xD = xX + 104;
+    const clara = bn || marca?.recuadro; // logo oscuro, o para imprimir: la franja va blanca
+    ctx.fillStyle = clara ? '#FFFFFF' : '#121212';
+    ctx.fillRect(x0, RM, anchoCol, 92);
+    const cxLogo = x0 + anchoCol / 2;
+    if (marca) {
+      const k = Math.min(228 / marca.w, 56 / marca.h);
+      ctx.drawImage(marca.img, cxLogo - (marca.w * k) / 2, RM + 46 - (marca.h * k) / 2, marca.w * k, marca.h * k);
+    } else justo((taller?.nombre || '').trim(), cxLogo, RM + 46, anchoCol - 36, 800, 28, clara ? RT.tinta : '#FFFFFF', 'center');
+    if (clara) raya(x0, RM + 92, xX, RM + 92, 1);
+    ctx.font = f(500, 14);
+    const contacto = [
+      ...((taller?.direccion || '').trim() ? wrap(ctx, taller.direccion.trim(), anchoCol - 36).slice(0, 2) : []),
+      ...((taller?.telefono || '').trim() ? [`WhatsApp ${taller.telefono.trim()}`] : []),
+    ];
+    contacto.forEach((l, j) => texto(ctx, l, x0 + 18, RM + 132 + (j - (contacto.length - 1) / 2) * 21, f(500, 14), RT.tinta, 'left', 0, 'middle'));
+
+    texto(ctx, 'X', xX + 52, RM + 48, f(800, 56), RT.tinta, 'center', 0, 'middle');
+    raya(xX, RM + 92, xD, RM + 92, 2);
+    ['Documento', 'no válido', 'como factura'].forEach((l, j) => texto(ctx, l, xX + 52, RM + 118 + j * 15, f(600, 12), RT.tinta, 'center', 0, 'middle'));
+    raya(xX, RM, xX, RM + RCAB, 2);
+    raya(xD, RM, xD, RM + RCAB, 2);
+
+    justo('Presupuesto', xD + 18, RM + 36, anchoCol - 36, 800, 34, RT.tinta);
+    if (numero) texto(ctx, `N° ${String(numero).padStart(5, '0')}`, xD + 18, RM + 72, fc(700, 26), bn ? RT.tinta : RT.numero, 'left', 1, 'middle');
+    if (n > 1) texto(ctx, `Hoja ${i + 1} de ${n}`, x1 - 18, RM + 72, f(500, 13), RT.gris, 'right', 0, 'middle');
+    const yF = RM + RCAB - 16 - 48;
+    const wF = anchoCol - 36;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = RT.tinta;
+    rr(ctx, xD + 18, yF, wF, 48, 8);
+    ctx.stroke();
+    [
+      ['Día', dos(fecha.getDate()), 0, 64],
+      ['Mes', dos(fecha.getMonth() + 1), 64, 64],
+      ['Año', String(fecha.getFullYear()), 128, wF - 128],
+    ].forEach(([t, v, dx, w], j) => {
+      const cx = xD + 18 + dx + w / 2;
+      if (j) raya(xD + 18 + dx, yF, xD + 18 + dx, yF + 48, 1);
+      texto(ctx, t, cx, yF + 14, f(500, 12), RT.gris, 'center', 0, 'middle');
+      texto(ctx, v, cx, yF + 33, f(700, 17), RT.tinta, 'center', 0, 'middle');
+    });
+    raya(x0, RM + RCAB, x1, RM + RCAB, 2);
+
+    // Cliente y vehículo.
+    const celda = (x, y, w, t, v, peso) => {
+      texto(ctx, t, x + 18, y + 17, f(500, 12), RT.gris, 'left', 0, 'middle');
+      if (v) justo(v, x + 18, y + 39, w - 36, peso, 17, RT.tinta);
+    };
+    const y1 = RM + RCAB;
+    const y2 = y1 + 57;
+    const wTel = 236;
+    celda(x0, y1, RAN - wTel, 'Cliente', (cliente?.nombre || '').trim(), 700);
+    celda(x1 - wTel, y1, wTel, 'Teléfono', (cliente?.telefono || '').trim(), 600);
+    raya(x1 - wTel, y1, x1 - wTel, y2, 1);
+    raya(x0, y2, x1, y2, 1);
+    const xKm = x1 - 152;
+    const xPat = xKm - 172;
+    celda(x0, y2, xPat - x0, 'Vehículo', nombreAuto(auto || {}), 700);
+    celda(xPat, y2, 172, 'Patente', auto?.patente ? fmtPatente(auto.patente) : '', 700);
+    celda(xKm, y2, 152, 'Kilómetros', diag.km ? fmtKm(diag.km) : '', 600);
+    raya(xPat, y2, xPat, y1 + RDATOS, 1);
+    raya(xKm, y2, xKm, y1 + RDATOS, 1);
+
+    // Títulos de las columnas.
+    const yT = y1 + RDATOS;
+    ctx.fillStyle = RT.banda;
+    ctx.fillRect(x0, yT, RAN, RTIT);
+    raya(x0, yT, x1, yT, 2);
+    raya(x0, yT + RTIT, x1, yT + RTIT, 1);
+    texto(ctx, 'Prioridad', x0 + 18, yT + RTIT / 2, f(700, 14), RT.tinta, 'left', 0, 'middle');
+    texto(ctx, 'Detalle', colDet + 16, yT + RTIT / 2, f(700, 14), RT.tinta, 'left', 0, 'middle');
+    if (p.precios) texto(ctx, 'Importe', x1 - 18, yT + RTIT / 2, f(700, 14), RT.tinta, 'right', 0, 'middle');
+
+    // Renglones; los que sobran quedan en blanco, como en un talonario.
+    const finFilas = esUltima ? yFin - altoPie : yFin - 56;
+    let y = yFilas;
+    for (const { it, lineas, alto } of lista) {
+      const s = RPRIO[it.estado] || RPRIO.pronto;
+      const my = y + alto / 2;
+      // Sin color, lo urgente va con el punto lleno y lo pendiente con el punto vacío.
+      punto(ctx, x0 + 18 + 4.5, my, 4.5, bn ? RT.tinta : s.punto);
+      if (bn && it.estado !== 'urgente') punto(ctx, x0 + 18 + 4.5, my, 3, '#FFFFFF');
+      texto(ctx, s.label, x0 + 35, my, f(700, 15), bn ? RT.tinta : s.texto, 'left', 0, 'middle');
+      lineas.forEach((l, j) => texto(ctx, l, colDet + 16, my + (j - (lineas.length - 1) / 2) * 19.5, f(500, 16), RT.tinta, 'left', 0, 'middle'));
+      if (p.precios && it.precio) justo(fmtPrecio(it.precio), x1 - 18, my, 108, 700, 16, RT.tinta, 'right');
+      y += alto;
+      if (y < finFilas - 2) raya(x0, y, x1, y, 1, RT.linea);
+    }
+    for (y += RFILA; y < finFilas - 2; y += RFILA) raya(x0, y, x1, y, 1, RT.linea);
+    raya(colDet, yT, colDet, finFilas, 1);
+    if (p.precios) raya(colImp, yT, colImp, finFilas, 1);
+    raya(x0, finFilas, x1, finFilas, 2);
+
+    if (!esUltima) {
+      texto(ctx, `Sigue en la hoja ${i + 2}`, x1 - 18, finFilas + 28, f(600, 15), RT.tinta, 'right', 0, 'middle');
+    } else {
+      let py = finFilas + 14;
+      for (const b of bloques) {
+        texto(ctx, b.titulo, x0 + 18, py + 7, f(500, 12), RT.gris, 'left', 0, 'middle');
+        py += 18;
+        for (const l of b.lineas) {
+          texto(ctx, l, x0 + 18, py + (fsPie * 1.35) / 2, f(500, fsPie), RT.tinta, 'left', 0, 'middle');
+          py += fsPie * 1.35;
+        }
+        py += 10;
+      }
+      if (p.precios) {
+        const xT = x1 - RPRE;
+        const yTot = finFilas + altoPie - 76;
+        raya(xT, finFilas, xT, finFilas + altoPie, 2);
+        total.renglones.forEach(([t, v], j) => {
+          const ry = (finFilas + yTot) / 2 + (j - (total.renglones.length - 1) / 2) * 24;
+          texto(ctx, t, xT + 18, ry, f(500, 15), RT.tinta, 'left', 0, 'middle');
+          justo(fmtPrecio(v), x1 - 18, ry, 140, 700, 15, RT.tinta, 'right');
+        });
+        ctx.fillStyle = bn ? '#FFFFFF' : C.acento;
+        ctx.fillRect(xT, yTot, RPRE, 76);
+        raya(xT, yTot, x1, yTot, 2);
+        texto(ctx, 'Total', xT + 18, yTot + 38, f(800, 16), RT.tinta, 'left', 0, 'middle');
+        justo(fmtPrecio(total.total), x1 - 18, yTot + 38, RPRE - 36 - 58, 800, 32, RT.tinta, 'right');
+      }
+    }
+    ctx.restore();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = RT.tinta;
+    rr(ctx, x0, RM, RAN, yFin - RM, 12);
+    ctx.stroke();
+  }
+
+  return hojas.map((lista, i) => {
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(RW * RESC);
+    cv.height = Math.round(RH * RESC);
+    ctx = cv.getContext('2d');
+    ctx.scale(RESC, RESC);
+    pintarHoja(lista, i);
+    return cv;
+  });
+}
+
 // PDF con una imagen por página (A4).
 export function archivoPDF(paginas, nombre) {
   const lista = Array.isArray(paginas) ? paginas : [paginas];
