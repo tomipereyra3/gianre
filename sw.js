@@ -1,5 +1,7 @@
 // Funciona sin señal: primero la red, si no hay, lo guardado.
 const CACHE = 'gianre-v42';
+// Solo se borra lo guardado por esta app (la versión 2 de prueba usa otro nombre).
+const MIAS = /^gianre-v\d+$/;
 const BASE = [
   './',
   './index.html',
@@ -22,7 +24,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))),
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => MIAS.test(k) && k !== CACHE).map((k) => caches.delete(k)))),
   );
   self.clients.claim();
 });

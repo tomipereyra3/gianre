@@ -272,8 +272,21 @@ function deB64u(t) {
   return Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
 }
 
+// El registro de esta app y no el de otra en la misma dirección (la versión 2 vive en /v2/).
+const carpeta = () => new URL('./', document.baseURI).href;
+async function registro() {
+  await navigator.serviceWorker.register('sw.js');
+  for (let i = 0; i < 50; i++) {
+    const reg = await navigator.serviceWorker.getRegistration(carpeta());
+    if (reg?.scope === carpeta() && reg.active) return reg;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error('sin registro');
+}
+
 async function suscripcion() {
-  const reg = await navigator.serviceWorker.ready;
+  const reg = await navigator.serviceWorker.getRegistration(carpeta());
+  if (reg?.scope !== carpeta()) return null;
   return reg.pushManager.getSubscription();
 }
 
@@ -306,7 +319,7 @@ export async function activarAvisos() {
   }
   if (!S.sync.clave) await sincronizar();
   if (!S.sync.clave) throw new Error('sin clave');
-  const reg = await navigator.serviceWorker.ready;
+  const reg = await registro();
   let sub = await reg.pushManager.getSubscription();
   if (!sub) {
     const { publica } = await (await fetch(AVISOS)).json();
