@@ -1,0 +1,3090 @@
+import * as S from './store.js';
+import { h, fill, icon, plate, avatar, field, input, autosize, snack, cerrarSnackViejo } from './ui.js';
+import { dibujarImagenes, dibujarPDF, dibujarRemito, archivoPNG, archivoPDF, FUENTES } from './report.js';
+import * as Sync from './sync.js';
+import { iniciarClarity } from './clarity.js';
+
+const app = document.getElementById('app');
+
+// ---------- Arranque
+
+S.limpiarVacios();
+
+let logoImg = null;
+function cargarLogo() {
+  const src = S.db.taller?.logo;
+  logoImg = null;
+  if (!src) return Promise.resolve();
+  const img = new Image();
+  logoImg = img;
+  return new Promise((ok) => {
+    img.onload = img.onerror = () => ok();
+    img.src = src;
+  });
+}
+cargarLogo();
+
+// Sin esto, iOS no muestra el estado "apretado" (:active) de los botones.
+document.addEventListener('touchstart', () => {}, { passive: true });
+
+// La imagen se dibuja con Archivo: la dejamos cargada desde el inicio.
+if (document.fonts) for (const f of FUENTES) document.fonts.load(f).catch(() => {});
+
+const dlItems = h('datalist', { id: 'dl-items' });
+const dlClientes = h('datalist', { id: 'dl-clientes' });
+document.body.append(dlItems, dlClientes);
+function refrescarListas() {
+  dlItems.replaceChildren(...S.sugerencias().map((v) => h('option', { value: v })));
+  dlClientes.replaceChildren(
+    ...S.db.clientes.filter((c) => c.nombre).map((c) => h('option', { value: c.nombre })),
+  );
+}
+
+// ---------- Navegación (hash + historial, el botón atrás de Android funciona)
+
+const rutas = [
+  [/^\/$/, vehiculos],
+  [/^\/vehiculos$/, vehiculos],
+  [/^\/nuevo$/, nuevo],
+  [/^\/auto\/(\w+)(?:\/(resumen|diagnostico|reparacion|historial))?(?:\/(\w+))?$/, vehiculo],
+  [/^\/cliente\/(\w+)$/, fichaCliente],
+  [/^\/diag\/(\w+)$/, (id) => S.getDiag(id) && vehiculo(S.getDiag(id).autoId, 'diagnostico', id)],
+  [/^\/mail\/(\w+)$/, pantallaMail],
+  [/^\/ajustes$/, ajustes],
+  [/^\/ajustes\/datos$/, datosTaller],
+  [/^\/ajustes\/equipo$/, equipoTaller],
+];
+
+let salir = null;
+let enfocar = null;
+let rutaActual = null;
+const scrolls = {};
+const ruta = () => location.hash.slice(1) || '/';
+const profundidad = () => history.state?.depth ?? 0;
+
+// Mientras está el logo del arranque no se anima el paso entre pantallas.
+let arrancando = true;
+
+// Cambiar de sección del mismo vehículo es una pestaña, no una pantalla nueva.
+const autoDe = (r) => r?.match(/^\/auto\/(\w+)/)?.[1];
+
+function go(p, { replace = false, nav } = {}) {
+  const antes = rutaActual;
+  history[replace ? 'replaceState' : 'pushState']({ depth: profundidad() + (replace ? 0 : 1) }, '', '#' + p);
+  nav ??= !replace ? 'adelante' : autoDe(antes) && autoDe(antes) === autoDe(p) ? 'pestana' : null;
+  render({ nav });
+}
+
+function volver(fallback = '/') {
+  if (profundidad() > 0) history.back();
+  else go(fallback, { replace: true, nav: 'atras' });
+}
+
+// Las opciones del menú son la base: no se apilan una arriba de otra.
+// Un vehículo o un cliente quedan marcados en la opción desde la que se entró.
+const SECCIONES = ['/', '/nuevo', '/ajustes'];
+let seccionBase = '/';
+const seccionDe = (r) => (/^\/nuevo/.test(r || '') ? '/nuevo' : /^\/ajustes/.test(r || '') ? '/ajustes' : SECCIONES.includes(r) ? r : seccionBase);
+let tabPendiente = null;
+function irA(r) {
+  if (rutaActual === r) return scrollTo({ top: 0, behavior: 'smooth' });
+  const d = profundidad();
+  if (d > 0) {
+    tabPendiente = r;
+    history.go(-d);
+    return;
+  }
+  go(r, { replace: true, nav: 'pestana' });
+}
+
+// En el celular: la pantalla nueva entra deslizando (o con fundido entre pestañas).
+const animarPantallas = () =>
+  !matchMedia('(prefers-reduced-motion: reduce)').matches && !matchMedia('(min-width: 1024px)').matches;
+let transiciones = 0;
+const PESTANA_AUTOS = ['/', '/vehiculos', '/nuevo'];
+const CLASES_PASO = ['entra', 'entra-adelante', 'entra-atras', 'entra-pestana'];
+
+function render({ pop = false, mantener = false, nav = pop ? 'atras' : null } = {}) {
+  // Redibujar la misma pantalla (por un cambio que llegó) no es salir de ella.
+  const misma = mantener && ruta() === rutaActual;
+  // Lo que estaba escrito en un campo se guarda antes de cambiar de pantalla.
+  if (!misma) document.activeElement?.blur?.();
+  if (rutaActual) scrolls[rutaActual] = scrollY;
+  const y = mantener ? scrollY : pop ? scrolls[ruta()] || 0 : 0;
+  if (!mantener) cerrarSnackViejo();
+  quitarCapa();
+  if (!misma) salir?.();
+  salir = null;
+  const previa = rutaActual;
+  rutaActual = ruta();
+  // El buscador y el "+" son la misma pestaña: no se desliza de una a otra.
+  const mismaPestana = !!previa && previa !== rutaActual && PESTANA_AUTOS.includes(previa) && PESTANA_AUTOS.includes(rutaActual);
+  if (mismaPestana) nav = null;
+  if (rutaActual === '/' || rutaActual === '/vehiculos') seccionBase = '/';
+  let el = null;
+  const v = rutaActual.match(/^\/(vincular|unirse)\/(\w+)$/);
+  // Sin taller, o si quitaron este dispositivo del taller: iniciar sesión.
+  const sinTaller = !S.db.taller || S.sync.sinAcceso;
+  if (v) el = vinculando(v[2], v[1] === 'unirse');
+  else if (sinTaller) el = rutaActual === '/escanear' ? escaner() : bienvenida();
+  else {
+    for (const [re, fn] of rutas) {
+      const m = rutaActual.match(re);
+      if (m) {
+        el = fn(...m.slice(1));
+        break;
+      }
+    }
+  }
+  if (!el) return go('/', { replace: true });
+  const menus = () => pintarLateral(!v && !sinTaller);
+  // Lo que quedó de una animación anterior se va ya.
+  for (const s of app.querySelectorAll('.screen.sale')) s.remove();
+  const viejo = app.querySelector('.screen');
+  // Redibujar la misma pantalla no la hace aparecer de nuevo: así no parpadea.
+  if (mantener || mismaPestana) el.classList.add('quieta');
+  // Si la pantalla nueva abre el teclado, va sin animación: iOS solo lo abre en el mismo toque.
+  if (viejo && nav && !mantener && !enfocar && !arrancando && animarPantallas()) {
+    // Se mueven las dos pantallas de verdad (no fotos): al terminar no hay salto ni recarga.
+    const r = viejo.getBoundingClientRect();
+    viejo.classList.remove(...CLASES_PASO, 'quieta');
+    Object.assign(viejo.style, { position: 'fixed', top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px`, margin: '0' });
+    viejo.inert = true;
+    viejo.classList.add('sale', `sale-${nav}`);
+    el.classList.add('entra', `entra-${nav}`);
+    menus();
+    app.append(el);
+    scrollTo(0, y);
+    sombraBarra();
+    const n = ++transiciones;
+    setTimeout(
+      () => {
+        viejo.remove();
+        // Queda quieta: si volviera a su animación de entrada, se vería como una recarga.
+        if (n === transiciones) el.classList.replace('entra', 'quieta');
+        el.classList.remove(...CLASES_PASO);
+      },
+      nav === 'pestana' ? 240 : 360,
+    );
+  } else {
+    menus();
+    app.replaceChildren(el);
+    scrollTo(0, y);
+    sombraBarra();
+  }
+  // Enfocar en el mismo toque que abrió la pantalla: así el teclado sube solo (iOS incluido).
+  // Si solo se redibujó por un cambio que llegó, no se abre el teclado.
+  if (enfocar && !misma) enfocar.focus({ preventScroll: true });
+  enfocar = null;
+}
+
+const refrescar = () => render({ mantener: true });
+
+// Capas (hojas y vista previa) también responden al botón atrás.
+let capa = null;
+let trasCerrar = null;
+
+function abrirCapa(el) {
+  quitarCapa();
+  document.body.append(el);
+  document.documentElement.classList.add('locked');
+  history.pushState({ depth: profundidad(), capa: true }, '');
+  capa = el;
+}
+
+function cerrarCapa(luego) {
+  if (!capa) return luego?.();
+  if (history.state?.capa) {
+    trasCerrar = luego || null;
+    history.back();
+  } else {
+    quitarCapa();
+    luego?.();
+  }
+}
+
+function quitarCapa() {
+  if (!capa) return;
+  const el = capa;
+  capa = null;
+  el.classList.add('closing');
+  setTimeout(() => el.remove(), 220);
+  document.documentElement.classList.remove('locked');
+}
+
+addEventListener('popstate', () => {
+  if (capa) {
+    quitarCapa();
+    const f = trasCerrar;
+    trasCerrar = null;
+    f?.();
+    return;
+  }
+  // Volvió a la base para ir a otra opción del menú.
+  if (tabPendiente) {
+    const r = tabPendiente;
+    tabPendiente = null;
+    if (ruta() !== r) history.replaceState({ depth: 0 }, '', '#' + r);
+    return render({ nav: 'pestana' });
+  }
+  render({ pop: true });
+});
+
+function sombraBarra() {
+  document.querySelector('.screen > .bar, .screen > .search')?.classList.toggle('scrolled', scrollY > 4);
+}
+addEventListener('scroll', sombraBarra, { passive: true });
+
+// ---------- Menú de la compu (a la izquierda; en el celular no se ve)
+
+let lateral = null;
+function pintarLateral(visible) {
+  document.body.classList.toggle('con-menu', visible);
+  if (!visible) return;
+  if (!lateral) {
+    const item = (r, ic, texto) =>
+      h('button', { class: 'lat-item', type: 'button', 'data-ruta': r, onclick: () => irA(r) }, icon(ic), texto);
+    lateral = h(
+      'aside',
+      { class: 'lateral', 'aria-label': 'Menú' },
+      h('div', { class: 'lat-taller' }, h('small', null, 'Gianre'), h('b', { class: 'lat-nombre' })),
+      h(
+        'nav',
+        { class: 'lat-nav' },
+        item('/', 'auto', 'Vehículos'),
+        item('/nuevo', 'add', 'Nuevo diagnóstico'),
+        item('/ajustes', 'taller', 'Taller'),
+      ),
+      h(
+        'div',
+        { class: 'lat-pie' },
+        estadoNube(),
+        h('button', { class: 'btn btn-gris btn-sm block', type: 'button', onclick: sumarMecanico }, icon('qr'), 'Sumar un mecánico'),
+      ),
+    );
+    app.before(lateral);
+  }
+  fill(lateral.querySelector('.lat-nombre'), S.db.taller?.nombre || '');
+  marcarSeccion(lateral.querySelectorAll('.lat-item'));
+}
+
+function marcarSeccion(botones) {
+  // Taller no está en el menú del celular: queda marcada la opción desde la que se entró.
+  let seccion = seccionDe(rutaActual);
+  if (![...botones].some((b) => b.dataset.ruta === seccion)) seccion = seccionBase;
+  for (const b of botones) {
+    if (b.dataset.ruta === seccion) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  }
+}
+
+// ---------- Piezas comunes
+
+const bar = (...kids) => h('header', { class: 'bar' }, ...kids);
+const iconBtn = (name, label, onclick, cls = '') =>
+  h('button', { class: `icon-btn ${cls}`, type: 'button', 'aria-label': label, title: label, onclick }, icon(name));
+// Links con datos privados (teléfono, email o el código del taller): van como botón,
+// así la dirección no queda escrita en la página y Clarity no la puede grabar.
+const enlace = (url, attrs, ...kids) =>
+  h(
+    'button',
+    {
+      type: 'button',
+      ...attrs,
+      onclick: () => {
+        if (url.startsWith('http')) window.open(url, '_blank', 'noopener');
+        else location.href = url;
+      },
+    },
+    ...kids,
+  );
+const backBtn = (fallback) => iconBtn('back', 'Volver', () => volver(fallback));
+// Ocupa el lugar del botón que falta, así el título queda al centro.
+const hueco = () => h('span', { class: 'icon-btn hueco', 'aria-hidden': 'true' });
+
+function sacudir(el) {
+  el.classList.remove('shake');
+  void el.offsetWidth;
+  el.classList.add('shake');
+}
+
+function enterPasaA(desde, hacia) {
+  desde.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    typeof hacia === 'function' ? hacia() : hacia.focus();
+  });
+}
+
+// Si el cliente ya está cargado, se completan solos su WhatsApp y su mail.
+function completarCliente(nombre, tel, mail) {
+  nombre.addEventListener('change', () => {
+    const c = S.db.clientes.find((x) => x.nombre && S.fold(x.nombre) === S.fold(nombre.value));
+    if (!c) return;
+    if (!tel.value) tel.value = c.telefono || '';
+    if (!mail.value) mail.value = c.email || '';
+  });
+}
+
+function hoja(tituloHoja, contenido, { onSubmit, foco = false } = {}) {
+  const form = h(
+    'form',
+    {
+      class: 'sheet',
+      novalidate: true,
+      onsubmit: (e) => {
+        e.preventDefault();
+        onSubmit?.();
+      },
+    },
+    h('div', { class: 'grab' }),
+    h('h2', null, tituloHoja),
+    contenido,
+  );
+  abrirCapa(h('div', { class: 'layer' }, h('div', { class: 'scrim', onclick: () => cerrarCapa() }), form));
+  if (foco) requestAnimationFrame(() => form.querySelector('input')?.focus());
+  return form;
+}
+
+// Antes de borrar, una pregunta clara. "Cancelar" queda justo abajo.
+function confirmarBorrado({ titulo, texto, boton = 'Eliminar', alConfirmar }) {
+  hoja(
+    titulo,
+    [
+      texto ? h('p', { class: 'hint confirmar-texto' }, texto) : null,
+      h('button', { class: 'btn btn-peligro block', type: 'submit' }, icon('trash'), boton),
+      h('button', { class: 'btn btn-ghost block', type: 'button', onclick: () => cerrarCapa() }, 'Cancelar'),
+    ],
+    { onSubmit: () => cerrarCapa(alConfirmar) },
+  );
+}
+
+// Un auto se reconoce por la patente; si no la cargaron, por el cliente.
+const identidad = (a, c, size = '') =>
+  a.patente ? plate(a.patente, size) : h('span', { class: `ident ${size}` }, avatar(c, size));
+
+const mayusculas = (t) => t.trim().replace(/(^|\s)(\p{L})/gu, (_, s, l) => s + l.toUpperCase());
+
+// Tarjeta de un auto: patente, modelo, cliente y, si hay algo que hacer, qué falta.
+function filaAuto(a, c, { onclick, cls = '' } = {}) {
+  const modelo = S.nombreAuto(a);
+  const falta = faltaEn(a);
+  return h(
+    'button',
+    { class: `auto ${cls}`, type: 'button', onclick: onclick || (() => go('/auto/' + a.id)) },
+    h('span', { class: 'auto-id' }, identidad(a, c)),
+    h(
+      'span',
+      { class: 'auto-textos' },
+      h('b', null, modelo || c?.nombre || 'Sin datos'),
+      modelo && c?.nombre ? h('span', null, c.nombre) : null,
+      falta ? h('em', { 'data-falta': falta.clave }, falta.texto) : null,
+    ),
+    h('span', { class: 'auto-go', 'aria-hidden': 'true' }, icon('add')),
+  );
+}
+
+// ---------- Bienvenida: iniciar sesión con el QR del taller o con el email.
+// Un email nuevo crea el taller y ahí se pide el nombre (un solo dato).
+
+let conEmail = false;
+
+const pantallaInicio = (...kids) =>
+  h(
+    'div',
+    { class: 'screen bienvenida' },
+    h(
+      'div',
+      { class: 'bienvenida-body' },
+      h('img', { class: 'bienvenida-logo', src: 'logo-gianre.svg', alt: 'Gianre hnos', width: '150', height: '33' }),
+      ...kids,
+    ),
+  );
+
+function bienvenida() {
+  // Entró con un email nuevo: falta el nombre del taller.
+  if (S.sync.clave && !S.sync.sinAcceso) return pasoNombre();
+  if (conEmail) {
+    const pasos = h('div', { class: 'bienvenida-pasos' });
+    pasosEmail(pasos, () => {
+      conEmail = false;
+      history.replaceState({ depth: 0 }, '', '#/');
+      render();
+    });
+    return pantallaInicio(
+      h('h1', null, 'Ingresá con tu email'),
+      pasos,
+      h(
+        'button',
+        {
+          class: 'btn-text ya-uso',
+          type: 'button',
+          onclick: () => {
+            conEmail = false;
+            render();
+          },
+        },
+        'Volver',
+      ),
+    );
+  }
+  return pantallaInicio(
+    h('h1', null, 'Iniciar sesión'),
+    S.sync.sinAcceso ? h('p', { class: 'lead' }, 'Este dispositivo ya no está conectado al taller. Volvé a iniciar sesión.') : null,
+    h(
+      'div',
+      { class: 'bienvenida-acciones' },
+      h('button', { class: 'btn btn-primary block', type: 'button', onclick: () => go('/escanear') }, icon('qr'), 'Escanear el QR del taller'),
+      h(
+        'button',
+        {
+          class: 'btn btn-ghost block',
+          type: 'button',
+          onclick: () => {
+            conEmail = true;
+            render();
+          },
+        },
+        'Ingresar con email',
+      ),
+    ),
+  );
+}
+
+function pasoNombre() {
+  const nombre = input({
+    class: 'input big',
+    placeholder: 'Ej: Taller Rodríguez',
+    autocapitalize: 'words',
+    enterkeyhint: 'go',
+    'aria-label': 'Nombre del taller',
+  });
+  const empezar = () => {
+    const n = nombre.value.trim();
+    if (!n) {
+      nombre.focus();
+      return sacudir(nombre);
+    }
+    S.db.taller = { nombre: n, telefono: '', direccion: '', logo: null };
+    S.save();
+    history.replaceState({ depth: 0 }, '', '#/');
+    render();
+  };
+  enterPasaA(nombre, empezar);
+  enfocar = nombre;
+  return h(
+    'div',
+    { class: 'screen bienvenida' },
+    h(
+      'div',
+      { class: 'bienvenida-body' },
+      h('span', { class: 'marca-nombre' }, 'Gianre'),
+      h('h1', null, 'Nombre del taller'),
+      nombre,
+      h('button', { class: 'btn btn-primary block', type: 'button', onclick: empezar }, 'Guardar y continuar', icon('flecha')),
+    ),
+  );
+}
+
+// ---------- Entrar con email: llega un código de 6 números
+
+const emailValido = (t) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(t.trim());
+
+function errorEmail(e) {
+  if (navigator.onLine === false || !e.status) return 'Sin internet. Probá de nuevo.';
+  if (e.status === 429 || /rate/.test(e.codigo)) return 'Esperá un minuto y pedí otro código';
+  if (e.codigo === 'email_address_not_authorized') return 'Todavía no se pueden mandar códigos a ese email';
+  if (/otp|token|expired|invalid/i.test(`${e.codigo} ${e.message}`)) return 'Código incorrecto o vencido';
+  return 'No se pudo. Probá de nuevo.';
+}
+
+// Los dos pasos (email y código) dentro de un contenedor; alTerminar se llama al entrar.
+function pasosEmail(contenedor, alTerminar) {
+  let email = '';
+  const pasoEmail = () => {
+    const campo = input({
+      class: 'input big',
+      type: 'email',
+      inputmode: 'email',
+      autocomplete: 'email',
+      autocapitalize: 'off',
+      placeholder: 'tu@email.com',
+      enterkeyhint: 'send',
+      'aria-label': 'Email',
+      value: email,
+    });
+    const boton = h('button', { class: 'btn btn-primary block', type: 'button' }, 'Entrar');
+    // Se entra solo con el email. Si la cuenta ya tiene
+    // código (la del taller real), se manda el código como siempre.
+    const enviar = async () => {
+      const t = campo.value.trim();
+      if (!emailValido(t)) {
+        campo.focus();
+        return sacudir(campo);
+      }
+      boton.disabled = true;
+      fill(boton, 'Entrando…');
+      const antes = S.db.taller ? null : [...app.childNodes];
+      try {
+        await Sync.entrarSoloEmail(t, () => antes && app.replaceChildren(esqueletoInicio()));
+        alTerminar();
+        return;
+      } catch (e) {
+        if (antes && !contenedor.isConnected) app.replaceChildren(...antes);
+        if (!e.requiereCodigo) {
+          boton.disabled = false;
+          fill(boton, 'Entrar');
+          return snack(errorEmail(e));
+        }
+      }
+      fill(boton, 'Enviando código…');
+      try {
+        await Sync.pedirCodigoEmail(t);
+        email = t;
+        pasoCodigo();
+      } catch (e) {
+        boton.disabled = false;
+        fill(boton, 'Entrar');
+        snack(errorEmail(e));
+      }
+    };
+    boton.addEventListener('click', enviar);
+    enterPasaA(campo, enviar);
+    fill(contenedor, campo, boton);
+    requestAnimationFrame(() => campo.focus());
+  };
+  const pasoCodigo = () => {
+    const campo = input({
+      class: 'input big codigo',
+      inputmode: 'numeric',
+      autocomplete: 'one-time-code',
+      maxlength: '6',
+      placeholder: '000000',
+      enterkeyhint: 'go',
+      'aria-label': 'Código de 6 números',
+    });
+    const boton = h('button', { class: 'btn btn-primary block', type: 'button' }, 'Entrar');
+    let entrando = false;
+    const entrar = async () => {
+      const c = campo.value.replace(/\D/g, '');
+      if (c.length !== 6) {
+        campo.focus();
+        return sacudir(campo);
+      }
+      if (entrando) return;
+      entrando = true;
+      boton.disabled = true;
+      fill(boton, 'Entrando…');
+      // Sin datos en este equipo: apenas el código es válido se ve la pantalla cargando.
+      const antes = S.db.taller ? null : [...app.childNodes];
+      try {
+        await Sync.entrarConEmail(email, c, () => antes && app.replaceChildren(esqueletoInicio()));
+        alTerminar();
+      } catch (e) {
+        if (antes) app.replaceChildren(...antes);
+        entrando = false;
+        boton.disabled = false;
+        fill(boton, 'Entrar');
+        sacudir(campo);
+        snack(errorEmail(e));
+      }
+    };
+    campo.addEventListener('input', () => {
+      campo.value = campo.value.replace(/\D/g, '').slice(0, 6);
+      if (campo.value.length === 6) entrar();
+    });
+    boton.addEventListener('click', entrar);
+    enterPasaA(campo, entrar);
+    fill(
+      contenedor,
+      h('p', { class: 'enviado-a' }, `Código enviado a ${email}`),
+      campo,
+      boton,
+      h('button', { class: 'btn-text', type: 'button', onclick: pasoEmail }, 'Cambiar email'),
+    );
+    requestAnimationFrame(() => campo.focus());
+  };
+  pasoEmail();
+}
+
+// Desde Ajustes o el aviso del inicio: el taller de este dispositivo queda guardado con el email.
+function ingresarConEmailHoja() {
+  const pasos = h('div', { class: 'bienvenida-pasos' });
+  hoja('Ingresar con email', [pasos]);
+  pasosEmail(pasos, () =>
+    cerrarCapa(() => {
+      refrescar();
+      snack('Listo');
+    }),
+  );
+}
+
+// ---------- Instalar la app (solo en el celular)
+
+let pedidoInstalar = null;
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  pedidoInstalar = e;
+});
+addEventListener('appinstalled', () => {
+  pedidoInstalar = null;
+  for (const b of document.querySelectorAll('.btn-instalar')) b.remove();
+});
+const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const esCelular = () => matchMedia('(pointer: coarse)').matches && !matchMedia('(min-width: 1024px)').matches;
+
+async function instalar() {
+  if (pedidoInstalar) {
+    pedidoInstalar.prompt();
+    const r = await pedidoInstalar.userChoice.catch(() => null);
+    if (r?.outcome === 'accepted') pedidoInstalar = null;
+    return;
+  }
+  const iphone =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  hoja(
+    'Instalar la app',
+    [
+      h(
+        'ol',
+        { class: 'pasos-instalar' },
+        iphone
+          ? [h('li', null, 'Tocá ', icon('compartir'), ' Compartir'), h('li', null, 'Elegí «Agregar a inicio»')]
+          : [h('li', null, 'Abrí el menú ⋮ del navegador'), h('li', null, 'Elegí «Instalar app»')],
+      ),
+      h('button', { class: 'btn btn-primary block', type: 'submit' }, 'Listo'),
+    ],
+    { onSubmit: () => cerrarCapa() },
+  );
+}
+
+// Pantallas de un solo mensaje (vinculando, listo): mismo formato que la bienvenida.
+const pantallaCentro = (...kids) =>
+  h('div', { class: 'screen bienvenida' }, h('div', { class: 'bienvenida-body' }, h('span', { class: 'marca-nombre' }, 'Gianre'), ...kids));
+
+// ---------- Compu y celular: vincular dispositivos
+
+const TEXTO_NUBE = {
+  ok: 'Datos guardados en la nube',
+  subiendo: 'Guardando en la nube…',
+  'sin-conexion': 'Sin internet: se guarda cuando vuelva la señal',
+  error: 'Error al guardar en la nube. Reintentando…',
+  'sin-acceso': 'Este dispositivo ya no está conectado al taller',
+  apagado: 'Guardando en la nube…',
+};
+function estadoNube(cls = '') {
+  const el = h('p', { class: `nube ${cls}`, role: 'status' });
+  const pintar = (e) => {
+    el.dataset.estado = e;
+    fill(el, icon(e === 'ok' ? 'nubeOk' : 'nube'), h('span', null, TEXTO_NUBE[e] || ''));
+  };
+  pintar(Sync.estado);
+  Sync.alCambiarEstado((e) => el.isConnected && pintar(e));
+  return el;
+}
+
+let vinculandoAhora = null;
+// equipo = true: el link del QR del taller (#/unirse/CÓDIGO), el que escanean los mecánicos.
+function vinculando(codigo, equipo = false) {
+  // Si la pantalla se redibuja mientras conecta, no repetir el pedido.
+  if (vinculandoAhora === codigo) return esqueletoInicio();
+  vinculandoAhora = codigo;
+  (equipo ? Sync.entrarConCodigo(codigo) : Sync.vincular(codigo))
+    .finally(() => (vinculandoAhora = null))
+    .then(() => {
+      if (!equipo && enSafariDeIphone()) return listoEnSafari(codigo);
+      history.replaceState({ depth: 0 }, '', '#/');
+      render();
+      snack(equipo ? `Iniciaste sesión en ${S.db.taller?.nombre || 'el taller'}` : 'Dispositivo conectado');
+    })
+    .catch(() => {
+      app.replaceChildren(
+        pantallaCentro(
+          h('h1', null, 'No se pudo conectar'),
+          h(
+            'p',
+            { class: 'lead' },
+            equipo
+              ? 'El QR cambió o no es válido. Pedile al dueño del taller que te lo muestre de nuevo.'
+              : 'El código venció o no es válido. Pedí uno nuevo en el otro dispositivo.',
+          ),
+          h(
+            'div',
+            { class: 'bienvenida-acciones' },
+            h('button', { class: 'btn btn-primary block', type: 'button', onclick: tengoCodigo }, 'Ingresar otro código'),
+          ),
+        ),
+      );
+    });
+  return esqueletoInicio();
+}
+
+// Mientras bajan los datos del taller: la pantalla de vehículos con bloques que titilan.
+function esqueletoInicio() {
+  const sk = (ancho, alto, d = 0, cls = '') =>
+    h('span', { class: `sk ${cls}`, style: `width:${ancho};height:${alto}px;animation-delay:${d}ms` });
+  const anchos = [['78%', '52%'], ['62%', '40%'], ['84%', '58%'], ['68%', '46%'], ['58%', '50%'], ['74%', '42%']];
+  return h(
+    'div',
+    { class: 'screen inicio cargando', 'aria-busy': 'true' },
+    h('p', { class: 'solo-lector', role: 'status' }, 'Cargando vehículos…'),
+    h(
+      'header',
+      { class: 'home-head' },
+      h('img', { class: 'home-logo', src: 'logo-gianre.svg', alt: 'Gianre hnos', width: '124', height: '27' }),
+      h('span', { class: 'icon-btn hueco', 'aria-hidden': 'true' }),
+    ),
+    h('div', { class: 'home-saludo' }, h('h1', null, 'Vehículos')),
+    h(
+      'div',
+      { class: 'autos', 'aria-hidden': 'true' },
+      anchos.map(([w1, w2], i) =>
+        h(
+          'div',
+          { class: 'sk-fila' },
+          sk('92px', 30, i * 70, 'claro'),
+          h('span', { class: 'sk-textos' }, sk(w1, 13, i * 70, 'claro'), sk(w2, 10, i * 70, 'claro')),
+          h('span', { class: 'sk-lado' }, sk('64px', 20, i * 70, 'claro'), sk('50px', 10, i * 70, 'claro')),
+        ),
+      ),
+    ),
+  );
+}
+
+// iPhone: el QR abre Safari, que no comparte datos con la app de la pantalla de inicio.
+const enSafariDeIphone = () =>
+  (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) &&
+  !(navigator.standalone === true || matchMedia('(display-mode: standalone)').matches);
+
+const fmtCodigo = (c) => (c.match(/.{1,4}/g) || []).join(' ');
+
+function listoEnSafari(codigo) {
+  const limpio = codigo.replace(/[^a-z0-9]/gi, '').toUpperCase();
+  pintarLateral(false);
+  app.replaceChildren(
+    pantallaCentro(
+      h('h1', null, 'Dispositivo conectado'),
+      h('p', { class: 'lead' }, 'Si tenés Gianre en la pantalla de inicio, abrilo, tocá «Ya uso Gianre en otro dispositivo» y escribí este código:'),
+      h('div', { class: 'codigo-grande' }, fmtCodigo(limpio)),
+      h(
+        'div',
+        { class: 'bienvenida-acciones' },
+        h(
+          'button',
+          {
+            class: 'btn btn-primary block',
+            type: 'button',
+            onclick: () => {
+              history.replaceState({ depth: 0 }, '', '#/');
+              render();
+            },
+          },
+          'Seguir en el navegador',
+        ),
+      ),
+    ),
+  );
+}
+
+// Recordatorio en el inicio hasta que lo guarden (con "Ahora no" vuelve en una semana).
+const KEY_RECORDAR = 'gianre2:recordar-email';
+function avisoCuenta() {
+  let pospuesto = 0;
+  try {
+    pospuesto = Number(localStorage.getItem(KEY_RECORDAR)) || 0;
+  } catch {}
+  if (S.sync.email || pospuesto > Date.now() || !S.db.diagnosticos.some((d) => !S.vacio(d))) return null;
+  const el = h(
+    'div',
+    { class: 'aviso' },
+    h('b', null, 'Guardá tus datos con tu email'),
+    h(
+      'div',
+      { class: 'aviso-acciones' },
+      h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: ingresarConEmailHoja }, 'Ingresar con email'),
+      h(
+        'button',
+        {
+          class: 'btn-text',
+          type: 'button',
+          onclick: () => {
+            try {
+              localStorage.setItem(KEY_RECORDAR, String(Date.now() + 7 * 864e5));
+            } catch {}
+            el.remove();
+          },
+        },
+        'Ahora no',
+      ),
+    ),
+  );
+  return el;
+}
+
+// ---------- Avisos de pendientes en el celular
+
+const KEY_RECORDAR_AVISOS = 'gianre2:recordar-avisos';
+
+async function activarAvisosUI(boton) {
+  const antes = boton?.textContent;
+  if (boton) {
+    boton.disabled = true;
+    boton.textContent = 'Activando…';
+  }
+  try {
+    await Sync.activarAvisos();
+    snack('Avisos activados');
+  } catch (e) {
+    snack(e.permiso ? 'El celular no dio permiso para los avisos' : 'No se pudieron activar los avisos');
+  }
+  if (boton?.isConnected) {
+    boton.disabled = false;
+    boton.textContent = antes;
+  }
+  refrescar();
+}
+
+// Tarjeta en el inicio, una sola vez (o hasta "Ahora no"): solo donde los avisos pueden llegar.
+function avisoAvisos() {
+  let pospuesto = 0;
+  try {
+    pospuesto = Number(localStorage.getItem(KEY_RECORDAR_AVISOS)) || 0;
+  } catch {}
+  if (
+    !Sync.avisosPosibles() ||
+    Notification.permission !== 'default' ||
+    pospuesto > Date.now() ||
+    !S.db.diagnosticos.some((d) => !S.vacio(d))
+  )
+    return null;
+  const activar = h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => activarAvisosUI(activar) }, icon('campana'), 'Activar avisos');
+  const el = h(
+    'div',
+    { class: 'aviso' },
+    h('b', null, 'Recibí los pendientes cada mañana'),
+    h(
+      'div',
+      { class: 'aviso-acciones' },
+      activar,
+      h(
+        'button',
+        {
+          class: 'btn-text',
+          type: 'button',
+          onclick: () => {
+            try {
+              localStorage.setItem(KEY_RECORDAR_AVISOS, String(Date.now() + 14 * 864e5));
+            } catch {}
+            el.remove();
+          },
+        },
+        'Ahora no',
+      ),
+    ),
+  );
+  return el;
+}
+
+function tengoCodigo() {
+  const campo = input({
+    class: 'input big codigo',
+    placeholder: 'Código',
+    maxlength: '24',
+    autocapitalize: 'characters',
+    autocorrect: 'off',
+    enterkeyhint: 'go',
+    'aria-label': 'Código',
+  });
+  const boton = h('button', { class: 'btn btn-primary block', type: 'submit' }, 'Conectar');
+  hoja(
+    'Ingresar código',
+    [
+      campo,
+      boton,
+    ],
+    {
+      foco: true,
+      onSubmit: async () => {
+        const c = campo.value.replace(/[^a-z0-9]/gi, '');
+        if (c.length !== 8) return sacudir(campo);
+        boton.disabled = true;
+        fill(boton, 'Conectando…');
+        try {
+          await Sync.entrarConCodigo(c);
+          cerrarCapa(() => {
+            history.replaceState({ depth: 0 }, '', '#/');
+            render();
+            snack(`Iniciaste sesión en ${S.db.taller?.nombre || 'el taller'}`);
+          });
+        } catch {
+          boton.disabled = false;
+          fill(boton, 'Conectar');
+          sacudir(campo);
+          snack(navigator.onLine === false ? 'Sin internet. Conectate y probá de nuevo.' : 'Ese código venció o no es válido');
+        }
+      },
+    },
+  );
+}
+
+// QR para escanear con el celular + el mismo código para tipear en la compu.
+let qrLib = null;
+function cargarQR() {
+  qrLib ||= new Promise((ok, mal) => {
+    const sc = h('script', { src: 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js' });
+    sc.onload = () => ok(window.qrcode);
+    sc.onerror = mal;
+    document.head.append(sc);
+  });
+  return qrLib;
+}
+
+function dibujarQR(qrcode, texto) {
+  const qr = qrcode(0, 'M');
+  qr.addData(texto);
+  qr.make();
+  const n = qr.getModuleCount();
+  let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+  // Como imagen (no como dibujo suelto en la página): en la grabación de Clarity queda tapado.
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#141414"/></svg>`;
+  return h('img', { class: 'qr', alt: 'Código QR para sumar un mecánico', src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` });
+}
+
+// El QR del taller: no vence y sirve para todo el equipo. Solo lo ve el dueño.
+function sumarMecanico() {
+  const cuerpo = h('div', { class: 'vincular' }, h('p', { class: 'hint' }, 'Preparando el QR…'));
+  hoja('Sumar un mecánico', [cuerpo]).classList.add('centrada');
+  Promise.all([Sync.codigoEquipo(), cargarQR()])
+    .then(([codigo, qrcode]) => {
+      const link = `${location.origin}${location.pathname}#/unirse/${codigo}`;
+      const texto = `Entrá a ${S.db.taller?.nombre || 'nuestro taller'} en Gianre: ${link}`;
+      fill(
+        cuerpo,
+        dibujarQR(qrcode, link),
+        h('div', { class: 'codigo-grande' }, `${codigo.slice(0, 4)} ${codigo.slice(4)}`),
+        enlace(
+          `https://wa.me/?text=${encodeURIComponent(texto)}`,
+          { class: 'btn btn-wa block' },
+          icon('wa'),
+          'Enviar por WhatsApp',
+        ),
+      );
+    })
+    .catch((e) =>
+      fill(
+        cuerpo,
+        h(
+          'p',
+          { class: 'hint' },
+          e?.status === 403 ? 'Solo el dueño del taller puede sumar a alguien.' : 'Necesitás internet para sumar a alguien. Probá cuando haya señal.',
+        ),
+      ),
+    );
+}
+
+// ---------- Escanear el QR del taller con la cámara de la app (o escribir el código)
+// En iPhone, la app de la pantalla de inicio no comparte datos con Safari: por eso escanea desde acá.
+
+let jsqrLib = null;
+function cargarJsQR() {
+  jsqrLib ||= new Promise((ok, mal) => {
+    const sc = h('script', { src: 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js' });
+    sc.onload = () => ok(window.jsQR);
+    sc.onerror = () => {
+      jsqrLib = null;
+      mal(new Error('jsQR'));
+    };
+    document.head.append(sc);
+  });
+  return jsqrLib;
+}
+
+// Del QR sale el código: el link del taller o el código suelto.
+function codigoDelQR(texto) {
+  const m = String(texto).match(/#\/(?:unirse|vincular)\/([A-Za-z0-9]+)/);
+  if (m) return m[1];
+  const limpio = String(texto).replace(/[\s-]/g, '');
+  return /^[A-Za-z0-9]{8}$/.test(limpio) ? limpio : null;
+}
+
+function escaner() {
+  const video = h('video', { class: 'escaner-video', playsinline: '', muted: '', autoplay: '', 'aria-hidden': 'true' });
+  const caja = h('div', { class: 'escaner-caja' }, video, h('span', { class: 'escaner-marco', 'aria-hidden': 'true' }));
+  const estado = h('p', { class: 'escaner-estado', role: 'status' }, 'Abriendo la cámara…');
+  const campo = input({
+    class: 'input big codigo',
+    placeholder: 'Código',
+    maxlength: '24',
+    autocapitalize: 'characters',
+    autocorrect: 'off',
+    autocomplete: 'off',
+    enterkeyhint: 'go',
+    'aria-label': 'Código del taller',
+  });
+  const boton = h('button', { class: 'btn btn-primary block', type: 'submit' }, 'Entrar');
+  let stream = null;
+  let activo = true;
+  let entrando = false;
+  let mirar = () => {};
+  const apagar = () => {
+    activo = false;
+    for (const t of stream?.getTracks() || []) t.stop();
+    stream = null;
+  };
+  salir = apagar;
+
+  async function entrar(codigo) {
+    if (entrando) return;
+    entrando = true;
+    boton.disabled = true;
+    fill(boton, 'Entrando…');
+    fill(estado, 'Entrando al taller…');
+    try {
+      await Sync.entrarConCodigo(codigo);
+      apagar();
+      history.replaceState({ depth: 0 }, '', '#/');
+      render();
+      snack(`Iniciaste sesión en ${S.db.taller?.nombre || 'el taller'}`);
+    } catch (e) {
+      entrando = false;
+      boton.disabled = false;
+      fill(boton, 'Entrar');
+      fill(
+        estado,
+        navigator.onLine === false || !e.status
+          ? 'Sin internet. Conectate y probá de nuevo.'
+          : 'Ese QR no es válido o ya cambió. Pedile al dueño que te lo muestre de nuevo.',
+      );
+      setTimeout(() => mirar(), 1500);
+    }
+  }
+
+  async function camara() {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('sin cámara');
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      if (!activo) return apagar();
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      let detector = null;
+      try {
+        if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code'))
+          detector = new BarcodeDetector({ formats: ['qr_code'] });
+      } catch {}
+      const jsQR = detector ? null : await cargarJsQR();
+      if (!activo) return;
+      caja.classList.add('lista');
+      fill(estado);
+      const cv = document.createElement('canvas');
+      const cx = cv.getContext('2d', { willReadFrequently: true });
+      mirar = async () => {
+        if (!activo || entrando) return;
+        let texto = null;
+        try {
+          if (video.readyState >= 2 && video.videoWidth) {
+            if (detector) texto = (await detector.detect(video))[0]?.rawValue || null;
+            else {
+              const k = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
+              cv.width = Math.round(video.videoWidth * k);
+              cv.height = Math.round(video.videoHeight * k);
+              cx.drawImage(video, 0, 0, cv.width, cv.height);
+              const img = cx.getImageData(0, 0, cv.width, cv.height);
+              texto = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' })?.data || null;
+            }
+          }
+        } catch {}
+        const codigo = texto && codigoDelQR(texto);
+        if (codigo) return entrar(codigo);
+        setTimeout(() => mirar(), 180);
+      };
+      mirar();
+    } catch {
+      apagar();
+      activo = true;
+      caja.classList.add('sin-camara');
+      fill(estado, 'No se pudo abrir la cámara.');
+    }
+  }
+  requestAnimationFrame(() => camara());
+
+  return h(
+    'div',
+    { class: 'screen escaner' },
+    h('header', { class: 'bar' }, backBtn('/')),
+    h(
+      'div',
+      { class: 'escaner-body' },
+      h('h1', null, 'Escaneá el QR del taller'),
+      caja,
+      estado,
+      h(
+        'form',
+        {
+          class: 'escaner-codigo',
+          novalidate: true,
+          onsubmit: (e) => {
+            e.preventDefault();
+            const c = campo.value.replace(/[^a-z0-9]/gi, '');
+            if (c.length !== 8) return sacudir(campo);
+            entrar(c);
+          },
+        },
+        campo,
+        boton,
+      ),
+    ),
+  );
+}
+
+// Lo que se escribió en el buscador de Vehículos queda al volver.
+let busqueda = '';
+
+
+// ---------- Vehículos: buscador, píldoras de marcas y la lista
+
+// Desde el buscador de Vehículos: lo que no existe se crea directo (va a los datos).
+let nuevoCon = null;
+let marcaFiltro = '';
+
+// Píldoras: solo si hay más de una marca. "Todas" primero, después las más cargadas.
+// Tocar la elegida la saca.
+function filtroMarcas(autos, alCambiar) {
+  const cuenta = new Map();
+  for (const a of autos) {
+    const m = S.marcaDe(a);
+    if (m) cuenta.set(m, (cuenta.get(m) || 0) + 1);
+  }
+  const marcas = [...cuenta].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([m]) => m);
+  if (marcaFiltro && !cuenta.has(marcaFiltro)) marcaFiltro = '';
+  const filtro = h('nav', { class: 'marcas', 'aria-label': 'Filtrar por marca', hidden: marcas.length < 2 });
+  const pildora = (m, label) =>
+    h(
+      'button',
+      {
+        class: 'marca',
+        type: 'button',
+        'data-marca': m,
+        onclick: () => {
+          marcaFiltro = marcaFiltro === m ? '' : m;
+          marcar();
+          alCambiar();
+        },
+      },
+      label,
+    );
+  const marcar = () => {
+    for (const b of filtro.children) b.setAttribute('aria-pressed', String(marcaFiltro === b.dataset.marca));
+  };
+  fill(filtro, pildora('', 'Todas'), marcas.map((m) => pildora(m, m)));
+  marcar();
+  // Al volver a la lista, la marca elegida queda a la vista.
+  if (marcaFiltro)
+    requestAnimationFrame(() => {
+      const b = filtro.querySelector('[aria-pressed="true"]');
+      if (b) filtro.scrollLeft = b.offsetLeft - 16;
+    });
+  return filtro;
+}
+
+// Lo que todavía no está cargado: una patente o un cliente nuevo.
+function filaNueva(t, onclick) {
+  const esPatente = S.parecePatente(t);
+  return h(
+    'button',
+    { class: 'auto nueva', type: 'button', onclick },
+    h('span', { class: 'auto-id' }, esPatente ? plate(S.normPatente(t)) : h('span', { class: 'avatar persona-nueva' }, icon('personaMas'))),
+    h('span', { class: 'auto-titulo' }, esPatente ? 'Agregar' : mayusculas(t)),
+    esPatente ? null : h('span', { class: 'auto-sub' }, 'Agregar cliente'),
+    h('span', { class: 'auto-go', 'aria-hidden': 'true' }, icon('add')),
+  );
+}
+
+function vehiculos() {
+  const autos = S.db.autos;
+  const lista = h('div', { class: 'autos' });
+  const filtro = filtroMarcas(autos, () => {
+    dibujar();
+    scrollTo(0, 0);
+  });
+
+  const dibujar = () => {
+    if (!autos.length) return lista.replaceChildren(vacioInicio());
+    const t = busqueda.trim();
+    const res = S.buscarAutos(busqueda).filter(({ a }) => !marcaFiltro || S.marcaDe(a) === marcaFiltro);
+    // Una patente completa que no está cargada también se ofrece para crear.
+    const patenteNueva = S.parecePatente(t) && S.normPatente(t).length >= 6 && !S.autoPorPatente(t);
+    const crear =
+      t.length >= 2 && (!res.length || patenteNueva)
+        ? filaNueva(t, () => {
+            nuevoCon = S.parecePatente(t) ? { patente: S.normPatente(t) } : { nombre: mayusculas(t) };
+            go('/nuevo');
+          })
+        : null;
+    lista.replaceChildren(
+      ...[
+        res.length ? null : h('p', { class: 'none' }, marcaFiltro && t ? `No hay ${marcaFiltro} con “${t}”` : `No está “${t}”`),
+        crear,
+        ...res.map(({ a, c }) => filaAuto(a, c)),
+      ].filter(Boolean),
+    );
+  };
+
+  dibujar();
+
+  return h(
+    'div',
+    { class: 'screen inicio vehiculos' },
+    h(
+      'header',
+      { class: 'home-head' },
+      h('img', { class: 'home-logo', src: 'logo-gianre.svg', alt: 'Gianre hnos', width: '150', height: '33' }),
+      iconBtn('tune', 'Taller', () => go('/ajustes'), 'solo-celu'),
+    ),
+    h('div', { class: 'home-saludo' }, h('h1', null, 'Vehículos')),
+    avisoCuenta() || avisoAvisos(),
+    h(
+      'div',
+      { class: 'search' },
+      autos.length
+        ? h(
+            'label',
+            null,
+            icon('search'),
+            h('input', {
+              type: 'search',
+              value: busqueda,
+              placeholder: 'Buscar',
+              'aria-label': 'Buscar patente, cliente o modelo',
+              autocomplete: 'off',
+              spellcheck: 'false',
+              enterkeyhint: 'search',
+              oninput: (e) => {
+                busqueda = e.target.value;
+                dibujar();
+              },
+            }),
+          )
+        : null,
+      h('button', { class: 'btn btn-primary solo-compu', type: 'button', onclick: () => irA('/nuevo') }, icon('add'), 'Nuevo diagnóstico'),
+    ),
+    filtro,
+    lista,
+    h('button', { class: 'fab', type: 'button', 'aria-label': 'Agregar vehículo', onclick: () => go('/nuevo') }, icon('add')),
+  );
+}
+
+function vacioInicio() {
+  return h(
+    'div',
+    { class: 'empty' },
+    h('h3', null, 'Todavía no hay vehículos'),
+  );
+}
+
+// ---------- Diagnóstico nuevo en un auto: si ya hay uno de hoy sin enviar, se sigue ese.
+// Lo pendiente entra sin precio: se vuelve a presupuestar.
+function nuevoDiagnostico(a) {
+  const actual = S.diagsDe(a.id)[0];
+  const d = actual && !actual.enviado && S.isoLocal(actual.fecha) === S.isoLocal(Date.now()) ? actual : S.nuevoDiag(a.id);
+  for (const { it } of S.pendientesAuto(a.id)) {
+    if (d.items.some((i) => S.fold(i.texto) === S.fold(it.texto))) continue;
+    d.items.push({ id: S.uid(), texto: it.texto.trim(), estado: it.estado, precio: null, resultado: null, resultadoFecha: null });
+  }
+  S.save();
+  diagEditable = d.id;
+  diagListo = null;
+  return d;
+}
+
+// ---------- Agregar: un solo dato (patente o cliente), sus datos y a escribir
+
+function nuevo() {
+  // Lo que ya se había escrito en el buscador sigue escrito.
+  let q = busqueda;
+  const desdeBuscador = !!nuevoCon;
+  const pantalla = h('div', { class: 'screen nuevo-diag angosta' });
+  const resultados = h('div', { class: 'autos' });
+
+  const campo = h('input', {
+    placeholder: 'Patente o cliente',
+    maxlength: '40',
+    autocapitalize: 'words',
+    autocomplete: 'off',
+    autocorrect: 'off',
+    spellcheck: 'false',
+    enterkeyhint: 'go',
+    'aria-label': 'Patente o cliente',
+    oninput: (e) => {
+      q = e.target.value;
+      // La patente se acomoda sola: AD 482 KJ / ABC 123.
+      const f = S.fmtPatente(q);
+      if (S.parecePatente(q) && f.includes(' ') && f !== q && e.target.selectionStart === q.length) {
+        e.target.value = f;
+      }
+      actualizar();
+    },
+  });
+
+  let primero = null; // lo que hace Enter: la primera fila de la lista
+  enterPasaA(campo, () => primero?.());
+
+  function actualizar() {
+    const t = q.trim();
+    // Sin nada escrito no se repite la lista del inicio.
+    if (!t) {
+      primero = null;
+      return resultados.replaceChildren();
+    }
+    const esPatente = S.parecePatente(t);
+    const exacto = esPatente
+      ? S.autoPorPatente(S.normPatente(t))
+      : S.buscarAutos(t).find(({ c }) => c && S.fold(c.nombre) === S.fold(t))?.a;
+    const matches = S.buscarAutos(t);
+    if (exacto) matches.sort((x, y) => (y.a === exacto) - (x.a === exacto));
+    const puedeCrear = t.length >= 2 && !(esPatente && exacto);
+    // Enter: el vehículo exacto si ya está cargado; si no, lo nuevo; si no, la primera coincidencia.
+    primero = exacto ? () => empezarCon(exacto) : puedeCrear ? crear : matches.length ? () => empezarCon(matches[0].a) : null;
+    resultados.replaceChildren(
+      ...[
+        puedeCrear ? filaNueva(t, crear) : null,
+        ...matches.map(({ a, c }) => filaAuto(a, c, { onclick: () => empezarCon(a), cls: a === exacto ? 'exacto' : '' })),
+      ].filter(Boolean),
+    );
+  }
+
+  // Al volver del diagnóstico queda la pantalla del auto.
+  function empezarCon(a) {
+    busqueda = '';
+    const d = nuevoDiagnostico(a);
+    history.replaceState({ depth: profundidad() }, '', `#/auto/${a.id}`);
+    go(`/auto/${a.id}/diagnostico/${d.id}`);
+  }
+
+  function crear() {
+    const t = q.trim();
+    if (t.length < 2) return sacudir(campo);
+    pasoDatos(S.parecePatente(t) ? { patente: S.normPatente(t) } : { nombre: mayusculas(t) });
+  }
+
+  function pasoBuscar() {
+    fill(pantalla, bar(backBtn('/'), h('label', { class: 'campo-bar' }, campo)), resultados);
+    actualizar();
+  }
+
+  // Lo justo del auto y del cliente. Nada es obligatorio: se completa después.
+  function pasoDatos(base) {
+    refrescarListas();
+    const f = camposAuto({ patente: base.patente ? null : '', auto: '', nombre: base.nombre || '', anioDe: base.patente });
+    const orden = [f.pat, f.auto, f.nom, f.tel, f.em].filter(Boolean);
+    orden.forEach((el, i) => enterPasaA(el, orden[i + 1] || terminar));
+
+    function terminar() {
+      const email = f.em.value.trim().toLowerCase();
+      if (email && !emailValido(email)) {
+        f.em.focus();
+        return sacudir(f.em);
+      }
+      const { modelo, anio } = S.separarAuto(f.auto.value);
+      const p = base.patente || S.normPatente(f.pat?.value);
+      const c = S.clientePara({ nombre: f.nom.value.trim(), telefono: f.tel.value.trim(), email });
+      let a = p ? S.autoPorPatente(p) : null;
+      if (a) {
+        if (c) a.clienteId = c.id;
+        a.modelo ||= modelo;
+        a.anio ||= anio;
+      } else {
+        a = S.crearAuto({ patente: p, modelo, anio, clienteId: c?.id || null });
+      }
+      S.save();
+      empezarCon(a);
+    }
+
+    fill(
+      pantalla,
+      bar(
+        iconBtn('back', 'Volver', () => {
+          // Si se vino desde el buscador del inicio, se vuelve ahí.
+          if (desdeBuscador) return volver('/');
+          pasoBuscar();
+          campo.focus({ preventScroll: true });
+        }),
+        h('div', { class: 'bar-centro' }, base.patente ? plate(base.patente) : h('b', { class: 'bar-nombre' }, base.nombre)),
+        hueco(),
+      ),
+      h(
+        'form',
+        {
+          class: 'datos-simple',
+          novalidate: true,
+          onsubmit: (e) => {
+            e.preventDefault();
+            terminar();
+          },
+        },
+        f.lista,
+        h('div', { class: 'bottombar' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Continuar')),
+      ),
+    );
+    scrollTo(0, 0);
+    // En el mismo toque: así el teclado sigue arriba (iOS incluido).
+    orden[0].focus({ preventScroll: true });
+  }
+
+  if (nuevoCon) {
+    const base = nuevoCon;
+    nuevoCon = null;
+    q = base.patente ? S.fmtPatente(base.patente) : base.nombre;
+    campo.value = q;
+    pasoDatos(base);
+    enfocar = pantalla.querySelector('.datos-simple input');
+  } else {
+    campo.value = q;
+    pasoBuscar();
+    enfocar = campo;
+  }
+  return pantalla;
+}
+
+// Los datos del auto y del cliente: los mismos campos al agregar y al corregir.
+// patente: null = no se pide (ya se sabe).
+function camposAuto({ patente, auto, nombre = '', telefono = '', email = '', anioDe = '', cliente = true, conSugerencias = true }) {
+  const pat = patente == null ? null : input({ value: patente, autocapitalize: 'characters', maxlength: '10', placeholder: 'AB 123 CD' });
+  const mod = input({ value: auto, autocapitalize: 'words', enterkeyhint: 'next' });
+  const nom = input({ value: nombre, autocapitalize: 'words', placeholder: 'Nombre', list: conSugerencias ? 'dl-clientes' : null, enterkeyhint: 'next' });
+  const tel = input({ value: telefono, type: 'tel', inputmode: 'tel', placeholder: '351 555 0101', enterkeyhint: 'next' });
+  const em = input({ value: email, type: 'email', inputmode: 'email', autocapitalize: 'off', placeholder: 'Opcional', enterkeyhint: 'done' });
+  // El año que corresponde a la patente se ve como ejemplo; no se guarda solo.
+  const ejemplo = (p) => (mod.placeholder = `Fiat Cronos ${S.anioPorPatente(p) || 2020}`);
+  ejemplo(pat ? pat.value : anioDe);
+  pat?.addEventListener('input', () => ejemplo(pat.value));
+  if (conSugerencias) completarCliente(nom, tel, em);
+  return {
+    pat,
+    auto: mod,
+    nom,
+    tel,
+    em,
+    lista: h(
+      'div',
+      { class: 'fields' },
+      pat ? field('Patente', pat) : null,
+      field('Auto', mod),
+      cliente ? [field('Cliente', nom), field('WhatsApp', tel), field('Mail', em)] : null,
+    ),
+  };
+}
+
+// ---------- Diagnóstico: se escribe como un mensaje de WhatsApp, una falla por renglón
+
+// El que se está escribiendo, y el que se dio por listo sin enviarlo.
+let diagEditable = null;
+let diagListo = null;
+
+// Con algo escrito y enviado (o ya con arreglos hechos) se abre para tildar; si no, para escribir.
+const seEscribe = (d) => diagEditable === d.id || S.vacio(d) || !(d.enviado || diagListo === d.id || d.items.some(S.hecho));
+
+function pantallaDiagnostico(d, a) {
+  const partes = seEscribe(d) ? editorPartes(d, a) : trabajoPartes(d, a);
+  return h(
+    'div',
+    { class: `screen vehiculo sin-cabecera diag ${partes.clase}` },
+    partes.cuerpo,
+    h('div', { class: 'bottombar' }, partes.abajo),
+  );
+}
+
+// Lo que se usa poco va adentro de "···".
+const botonMas = (opciones) =>
+  h(
+    'button',
+    { class: 'btn-circulo envio-mas', type: 'button', 'aria-label': 'Más opciones', title: 'Más opciones', onclick: () => masOpciones(opciones()) },
+    icon('mas'),
+  );
+
+function masOpciones(opciones) {
+  hoja(
+    'Más opciones',
+    h(
+      'div',
+      { class: 'mas-lista' },
+      opciones.filter(Boolean).map((o) =>
+        h(
+          'button',
+          {
+            class: `mas-op${o.peligro ? ' peligro' : ''}`,
+            type: 'button',
+            // Compartir e imprimir tienen que salir del mismo toque; el resto espera a que baje la hoja.
+            onclick: () => (o.directo ? o.hacer() : cerrarCapa(o.hacer)),
+          },
+          icon(o.icono),
+          o.texto,
+        ),
+      ),
+    ),
+  ).classList.add('sin-titulo');
+}
+
+const opcionMail = (d) => ({ icono: 'mail', texto: 'Enviar por mail', hacer: () => enviarPorEmail(d) });
+const opcionImprimir = (d) => ({
+  icono: 'imprimir',
+  texto: 'Imprimir',
+  directo: true,
+  hacer: () => {
+    imprimirRemito(d);
+    cerrarCapa();
+  },
+});
+const opcionEliminar = (d, a) => ({ icono: 'trash', texto: 'Eliminar', peligro: true, hacer: () => eliminarDiagnostico(d, a) });
+
+function eliminarDiagnostico(d, a) {
+  const borrar = () => {
+    const tenia = !S.vacio(d);
+    const deshacer = S.borrarDiag(d.id);
+    S.save();
+    salir = null;
+    diagEditable = diagListo = null;
+    volver(`/auto/${a.id}`);
+    if (tenia)
+      snack('Diagnóstico eliminado', 'Deshacer', () => {
+        deshacer();
+        refrescar();
+      });
+  };
+  // Si todavía no tiene nada, no hay nada que perder.
+  if (S.vacio(d)) return borrar();
+  confirmarBorrado({
+    titulo: 'Eliminar diagnóstico',
+    texto: 'Se borra con todas sus fallas, en todos tus dispositivos.',
+    boton: 'Eliminar diagnóstico',
+    alConfirmar: borrar,
+  });
+}
+
+const cabezaDiag = (a, abajo, boton) =>
+  h(
+    'header',
+    { class: 'diag-cab' },
+    iconBtn('back', 'Volver', () => volver(`/auto/${a.id}`)),
+    h('div', { class: 'diag-tit' }, h('h1', null, 'Diagnóstico'), abajo),
+    boton,
+  );
+
+const soloNumero = (t) => {
+  const n = parseInt(String(t).replace(/\D/g, ''), 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+function editorPartes(d, a) {
+  refrescarListas();
+  salir = () => {
+    confirmar();
+    if (S.vacio(d)) S.borrarDiag(d.id);
+    S.save();
+    diagEditable = diagListo = null;
+  };
+  // Se guarda solo con cada cambio; la marca "Guardado" lo hace visible.
+  const marcaGuardado = h('small', { class: 'guardado', hidden: true }, icon('check'), 'Guardado');
+  const guardar = () => {
+    S.save();
+    marcaGuardado.hidden = false;
+    programarPrevia();
+  };
+  const lista = h('div', { class: 'fallas' });
+  const filas = new Map();
+
+  const nuevoItem = h('input', {
+    placeholder: 'Agregar falla',
+    list: 'dl-items',
+    autocomplete: 'off',
+    autocapitalize: 'sentences',
+    enterkeyhint: 'enter',
+    'aria-label': 'Agregar falla',
+    onblur: () => confirmar(),
+    // Si pegan una lista (ej: copiada de WhatsApp), cada renglón es una falla.
+    onpaste: (e) => {
+      const t = e.clipboardData?.getData('text') || '';
+      if (!/\n/.test(t)) return;
+      e.preventDefault();
+      for (const l of t.split(/\r?\n/)) {
+        const { texto, estado } = S.interpretarLinea(l);
+        if (texto) agregar(texto, estado);
+      }
+    },
+  });
+  enterPasaA(nuevoItem, () => confirmar());
+
+  function confirmar() {
+    const { texto, estado } = S.interpretarLinea(nuevoItem.value);
+    nuevoItem.value = '';
+    if (texto) agregar(texto, estado);
+  }
+
+  function agregar(texto, estado) {
+    const it = { id: S.uid(), texto, estado, precio: null, resultado: null, resultadoFecha: null };
+    d.items.push(it);
+    guardar();
+    lista.append(filaItem(it, true));
+    pintarBotones();
+  }
+
+  function filaItem(it, animar = false) {
+    const txt = autosize(
+      h('textarea', {
+        rows: '1',
+        value: it.texto,
+        autocomplete: 'off',
+        autocapitalize: 'sentences',
+        enterkeyhint: 'done',
+        'aria-label': 'Falla',
+        oninput: (e) => {
+          it.texto = e.target.value.replace(/\n/g, ' ');
+          guardar();
+        },
+        onblur: () => {
+          if (!it.texto.trim()) quitar(it, false);
+        },
+      }),
+    );
+    enterPasaA(txt, () => txt.blur());
+    // La prioridad cambia con un toque en el color o en la palabra: Pendiente → Urgente → Buen estado.
+    const girar = () => {
+      it.estado = S.SIGUIENTE[it.estado];
+      pintarEstado();
+      punto.classList.remove('tap');
+      void punto.offsetWidth;
+      punto.classList.add('tap');
+      guardar();
+      sumar();
+    };
+    const punto = h('button', { class: 'falla-punto', type: 'button', onclick: girar }, h('i', { class: 'dot' }));
+    const palabra = h('button', { class: 'falla-estado', type: 'button', tabindex: '-1', 'aria-hidden': 'true', onclick: girar });
+    const pintarEstado = () => {
+      row.dataset.estado = it.estado;
+      palabra.textContent = S.ESTADO_LABEL[it.estado];
+      punto.setAttribute('aria-label', `Prioridad: ${S.ESTADO_LABEL[it.estado]}. Tocá para cambiar.`);
+    };
+    const precio = h('input', {
+      inputmode: 'numeric',
+      autocomplete: 'off',
+      placeholder: '0',
+      'aria-label': `Precio de ${it.texto}`,
+      value: it.precio ? Number(it.precio).toLocaleString('es-AR') : '',
+      oninput: (e) => {
+        it.precio = soloNumero(e.target.value);
+        e.target.value = it.precio ? it.precio.toLocaleString('es-AR') : '';
+        guardar();
+        sumar();
+      },
+    });
+    enterPasaA(precio, () => precio.blur());
+    const row = h(
+      'div',
+      { class: `falla${animar ? ' nuevo' : ''}` },
+      S.hecho(it) ? h('span', { class: 'falla-punto lista', 'aria-hidden': 'true' }, icon('check')) : punto,
+      h(
+        'div',
+        { class: 'falla-cuerpo' },
+        txt,
+        h(
+          'div',
+          { class: 'falla-pie' },
+          S.hecho(it) ? h('span', { class: 'falla-hecha' }, textoHecho(it)) : palabra,
+          // Aparece al tocar la falla.
+          h(
+            'button',
+            {
+              class: 'falla-quitar',
+              type: 'button',
+              onclick: () =>
+                it.texto.trim()
+                  ? confirmarBorrado({
+                      titulo: 'Quitar falla',
+                      texto: it.texto.trim(),
+                      boton: 'Quitar falla',
+                      alConfirmar: () => quitar(it, true),
+                    })
+                  : quitar(it, false),
+            },
+            'Quitar',
+          ),
+        ),
+      ),
+      h('label', { class: 'falla-precio' }, h('span', null, '$'), precio),
+    );
+    pintarEstado();
+    row.addEventListener('focusin', () => {
+      for (const f of lista.querySelectorAll('.falla.activa')) if (f !== row) f.classList.remove('activa');
+      row.classList.add('activa');
+    });
+    // Un momento de espera: así el toque en "Quitar" llega.
+    row.addEventListener('focusout', () => setTimeout(() => row.contains(document.activeElement) || row.classList.remove('activa'), 300));
+    filas.set(it.id, row);
+    return row;
+  }
+
+  function quitar(it, conDeshacer) {
+    const i = d.items.indexOf(it);
+    if (i < 0) return;
+    d.items.splice(i, 1);
+    guardar();
+    filas.get(it.id)?.remove();
+    pintarBotones();
+    if (conDeshacer && it.texto.trim()) {
+      snack(`Falla quitada: “${it.texto.trim()}”`, 'Deshacer', () => {
+        if (!S.getDiag(d.id)) return;
+        if (!d.items.some((x) => x.id === it.id)) d.items.splice(Math.min(i, d.items.length), 0, it);
+        guardar();
+        // Si la pantalla se redibujó mientras tanto, se vuelve a dibujar con la falla.
+        if (!lista.isConnected) return refrescar();
+        for (const x of d.items) if (filas.get(x.id)) lista.append(filas.get(x.id));
+        pintarBotones();
+      });
+    }
+  }
+
+  for (const it of S.porSemaforo(d.items)) lista.append(filaItem(it));
+
+  const km = h('input', {
+    inputmode: 'numeric',
+    placeholder: '0',
+    autocomplete: 'off',
+    value: S.fmtKm(d.km),
+    oninput: (e) => {
+      d.km = soloNumero(e.target.value);
+      e.target.value = S.fmtKm(d.km);
+      guardar();
+    },
+  });
+  enterPasaA(km, () => km.blur());
+
+  const nota = autosize(
+    h('textarea', {
+      class: 'input nota',
+      rows: '2',
+      placeholder: 'Observación',
+      'aria-label': 'Observación',
+      value: d.nota || '',
+      oninput: (e) => {
+        d.nota = e.target.value;
+        guardar();
+        pintarBotones();
+      },
+    }),
+  );
+  const notaBox = h('div', { class: 'nota-box', hidden: !(d.nota || '').trim() }, nota);
+
+  const opciones = () => [
+    opcionMail(d),
+    opcionImprimir(d),
+    notaBox.hidden
+      ? {
+          icono: 'nota',
+          texto: 'Agregar observación',
+          hacer: () => {
+            notaBox.hidden = false;
+            nota.focus();
+          },
+        }
+      : null,
+    opcionEliminar(d, a),
+  ];
+
+  const totales = [];
+  function sumar() {
+    const t = S.suma(d.items.filter((i) => i.texto.trim()));
+    for (const el of totales) {
+      fill(el, h('span', null, 'Total'), h('b', null, S.fmtPrecio(t)));
+      el.hidden = !t;
+    }
+  }
+  function tarjetaEnvio(enCelu) {
+    const total = h('div', { class: 'envio-total' });
+    totales.push(total);
+    return h(
+      'div',
+      { class: 'envio' },
+      total,
+      h(
+        'div',
+        { class: 'envio-botones' },
+        h(
+          'button',
+          { class: 'btn btn-wa', type: 'button', onclick: () => enviar(d, enCelu ? 'png' : formatoPrevia) },
+          icon('wa'),
+          d.enviado ? 'Enviar de nuevo' : 'Enviar por WhatsApp',
+        ),
+        botonMas(opciones),
+      ),
+    );
+  }
+
+  // En la compu, al lado: cómo lo recibe el cliente, al instante.
+  const previaHojas = h('div', { class: 'previa-hojas' });
+  const previaOpciones = h('div', { class: 'segmento', role: 'tablist', 'aria-label': 'Formato' });
+  let previaTimer = 0;
+  function pintarPrevia() {
+    clearTimeout(previaTimer);
+    if (!esCompu.matches || !previaHojas.isConnected) return;
+    pintarOpciones(previaOpciones, pintarPrevia);
+    if (S.vacio(d)) return fill(previaHojas);
+    const datos = datosReporte(d);
+    const hojas = formatoPrevia === 'pdf' ? dibujarPDF(datos) : dibujarImagenes(datos);
+    fill(
+      previaHojas,
+      S.db.taller?.logo
+        ? null
+        : h('button', { class: 'sumar-logo', type: 'button', onclick: () => elegirLogo(pintarPrevia) }, icon('image'), 'Agregar el logo del taller'),
+      h('div', { class: `hojas ${formatoPrevia}` }, hojas),
+    );
+  }
+  function programarPrevia() {
+    clearTimeout(previaTimer);
+    if (esCompu.matches) previaTimer = setTimeout(pintarPrevia, 450);
+  }
+  esCompu.addEventListener('change', pintarPrevia);
+  const salirEditor = salir;
+  salir = () => {
+    clearTimeout(previaTimer);
+    esCompu.removeEventListener('change', pintarPrevia);
+    salirEditor();
+  };
+  requestAnimationFrame(pintarPrevia);
+
+  // Diagnóstico nuevo: el teclado ya abierto, listo para escribir.
+  if (!d.items.length) enfocar = nuevoItem;
+
+  // "Listo": amarillo al corregir uno enviado; gris si todavía falta enviarlo.
+  const listo = h(
+    'button',
+    {
+      class: `btn btn-listo ${d.enviado ? 'btn-primary' : 'btn-gris'}`,
+      type: 'button',
+      onclick: () => {
+        confirmar();
+        S.save();
+        diagEditable = null;
+        diagListo = d.id;
+        refrescar();
+        scrollTo(0, 0);
+      },
+    },
+    icon('check'),
+    'Listo',
+  );
+  function pintarBotones() {
+    listo.hidden = S.vacio(d);
+    sumar();
+  }
+
+  const cuerpo = h(
+    'div',
+    { class: 'editor-cols' },
+    h(
+      'div',
+      { class: 'editor-main' },
+      h(
+        'section',
+        { class: 'tarjeta-fallas', 'aria-label': 'Fallas' },
+        lista,
+        h('label', { class: 'falla-agregar' }, h('span', { class: 'plus' }, icon('add')), nuevoItem),
+      ),
+      h('label', { class: 'km-fila' }, h('span', null, 'Kilómetros'), km),
+      notaBox,
+    ),
+    h(
+      'aside',
+      { class: 'previa', 'aria-label': 'Vista previa' },
+      h('div', { class: 'previa-head' }, h('h2', null, 'Vista previa'), previaOpciones),
+      previaHojas,
+      tarjetaEnvio(false),
+    ),
+  );
+  const abajo = tarjetaEnvio(true);
+  pintarBotones();
+  return { cuerpo: [cabezaDiag(a, marcaGuardado, listo), cuerpo], abajo, clase: 'editor' };
+}
+
+const textoHecho = (it) => {
+  if (!it.resultadoFecha) return 'Hecho';
+  return S.isoLocal(it.resultadoFecha) === S.isoLocal(Date.now()) ? 'Hecho hoy' : `Hecho el ${S.fmtFecha(it.resultadoFecha)}`;
+};
+
+// ---------- El trabajo: las mismas fallas, para tildar lo que se va haciendo
+
+function tildar(it, diag) {
+  const antes = { resultado: it.resultado, resultadoFecha: it.resultadoFecha, resultadoKm: it.resultadoKm ?? null };
+  const estaba = S.hecho(it);
+  it.resultado = estaba ? null : 'hecho';
+  it.resultadoFecha = estaba ? null : Date.now();
+  it.resultadoKm = estaba || !S.vigente(diag) ? null : diag.km || null;
+  S.save();
+  refrescar();
+  // Al destildar se pierden la fecha y los km que se hayan puesto: se puede volver atrás.
+  if (estaba)
+    snack('Quedó pendiente', 'Deshacer', () => {
+      Object.assign(it, antes);
+      S.save();
+      refrescar();
+    });
+}
+
+function filaTrabajo(a, it0, diag0, conPrecio = true) {
+  const { it, diag } = S.anotacionActual(a.id, it0, diag0);
+  const hecha = S.hecho(it);
+  const texto = it0.texto.trim();
+  const bien = it.estado === 'bien' && !hecha;
+  const datos = [
+    h('span', { class: 'arreglo-texto' }, h('b', null, texto), h('small', null, hecha ? textoHecho(it) : S.ESTADO_LABEL[it.estado])),
+    conPrecio && it0.precio ? h('span', { class: 'arreglo-precio' }, S.fmtPrecio(it0.precio)) : null,
+  ];
+  return h(
+    'div',
+    { class: `arreglo${hecha ? ' hecho' : ''}`, 'data-estado': hecha ? 'bien' : it.estado },
+    bien
+      ? h('span', { class: 'arreglo-tilde', 'aria-hidden': 'true' }, h('i', { class: 'dot' }))
+      : h(
+          'button',
+          {
+            class: 'arreglo-tilde',
+            type: 'button',
+            'aria-pressed': String(hecha),
+            'aria-label': hecha ? `Hecho: ${texto}. Tocá para deshacer.` : `Marcar como hecho: ${texto}`,
+            onclick: () => tildar(it, diag),
+          },
+          h('i', null, icon('check')),
+        ),
+    // Lo hecho se puede tocar para corregir la fecha, los km o el precio.
+    hecha
+      ? h('button', { class: 'arreglo-datos', type: 'button', 'aria-label': `Corregir ${texto}`, onclick: () => corregirHecho(a, it) }, datos)
+      : h('div', { class: 'arreglo-datos' }, datos),
+  );
+}
+
+function trabajoPartes(d, a) {
+  salir = () => {
+    diagEditable = diagListo = null;
+  };
+  const ultimo = S.diagsDe(a.id).find((x) => !S.vacio(x)) === d;
+  const items = S.porSemaforo(d.items.filter((i) => i.texto.trim()));
+  const propias = new Set(items.map((i) => S.fold(i.texto)));
+  const hoy = S.isoLocal(Date.now());
+  // En el último diagnóstico se ve también lo que quedó pendiente de visitas anteriores.
+  const deAntes = ultimo
+    ? [
+        ...S.pendientesAuto(a.id).filter((x) => x.diag !== d),
+        ...S.hechosAuto(a.id).filter(
+          (x) => x.diag !== d && S.isoLocal(x.it.resultadoFecha || 0) === hoy && S.isoLocal(x.diag.fecha) !== hoy && !propias.has(S.fold(x.it.texto)),
+        ),
+      ]
+    : [];
+  const actuales = items.map((i) => S.anotacionActual(a.id, i, d).it);
+  const recientes = new Set(S.hechosRecientes(a.id).map((x) => x.it));
+  const hechos = actuales.filter(S.hecho);
+  const falta = S.suma(items.filter((i, k) => i.estado !== 'bien' && !S.hecho(actuales[k])));
+  const conFalta = hechos.length && falta && S.vigente(d);
+  const monto = conFalta ? falta : S.suma(items);
+  const hayParaContar = [...hechos, ...deAntes.map((x) => x.it)].some((i) => recientes.has(i));
+  const compartirla = () => enviar(d, esCompu.matches ? formatoPrevia : 'png');
+  const editar = () => {
+    diagEditable = d.id;
+    refrescar();
+    scrollTo(0, 0);
+  };
+  const cabeza = cabezaDiag(
+    a,
+    d.enviado
+      ? h('small', { class: 'enviado' }, icon('check'), `Enviado el ${S.fmtFecha(d.enviado)}`)
+      : h('small', null, S.fmtFecha(d.fecha)),
+    iconBtn('edit', 'Editar diagnóstico', editar),
+  );
+  const cuerpo = h(
+    'div',
+    { class: 'trabajo-cuerpo' },
+    h('section', { class: 'tarjeta-fallas', 'aria-label': 'Arreglos' }, items.map((i) => filaTrabajo(a, i, d))),
+    deAntes.length
+      ? [
+          h('h2', { class: 'de-antes' }, 'De antes'),
+          h('section', { class: 'tarjeta-fallas', 'aria-label': 'Pendientes de antes' }, deAntes.map((x) => filaTrabajo(a, x.it, x.diag, S.vigente(x.diag)))),
+        ]
+      : null,
+    (d.nota || '').trim() ? h('p', { class: 'nota-leida' }, d.nota.trim()) : null,
+  );
+  const abajo = h(
+    'div',
+    { class: 'envio' },
+    monto ? h('div', { class: 'envio-total' }, h('span', null, conFalta ? 'Falta' : 'Total'), h('b', null, S.fmtPrecio(monto))) : null,
+    h(
+      'div',
+      { class: 'envio-botones' },
+      hayParaContar
+        ? h('button', { class: 'btn btn-wa', type: 'button', onclick: () => enviarResumen(a) }, icon('wa'), 'Enviar lo arreglado')
+        : h('button', { class: 'btn btn-wa', type: 'button', onclick: compartirla }, icon('wa'), d.enviado ? 'Enviar de nuevo' : 'Enviar por WhatsApp'),
+      botonMas(() => [
+        hayParaContar
+          ? { icono: 'wa', texto: d.enviado ? 'Enviar presupuesto de nuevo' : 'Enviar presupuesto', directo: true, hacer: compartirla }
+          : null,
+        opcionMail(d),
+        opcionImprimir(d),
+        opcionEliminar(d, a),
+      ]),
+    ),
+  );
+  return { cuerpo: [cabeza, cuerpo], abajo, clase: 'diag-trabajo' };
+}
+
+// Un arreglo ya hecho: cambiar la fecha, los km o lo que se cobró.
+function corregirHecho(a, it) {
+  const hoy = Date.now();
+  let fecha = it.resultadoFecha || hoy;
+  const diaDe = (ts) => S.isoLocal(ts);
+  const otraFecha = h('input', {
+    class: 'input',
+    type: 'date',
+    max: diaDe(hoy),
+    value: diaDe(fecha),
+    hidden: true,
+    'aria-label': 'Fecha del arreglo',
+    onchange: (e) => {
+      const [y, m, dd] = e.target.value.split('-').map(Number);
+      if (y) fecha = new Date(y, m - 1, dd, 12).getTime();
+    },
+  });
+  const opciones = h('div', { class: 'chips-fecha', role: 'radiogroup', 'aria-label': 'Fecha del arreglo' });
+  const pintarFechas = (elegida) => {
+    otraFecha.hidden = elegida !== 'otra';
+    fill(
+      opciones,
+      [
+        ['hoy', 'Hoy', hoy],
+        ['ayer', 'Ayer', hoy - 864e5],
+        ['otra', 'Otro día', null],
+      ].map(([k, label, ts]) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            role: 'radio',
+            'aria-checked': String(elegida === k),
+            onclick: () => {
+              if (ts) fecha = ts;
+              pintarFechas(k);
+            },
+          },
+          label,
+        ),
+      ),
+    );
+  };
+  pintarFechas(diaDe(fecha) === diaDe(hoy) ? 'hoy' : diaDe(fecha) === diaDe(hoy - 864e5) ? 'ayer' : 'otra');
+  const numero = (valor, fmt) => {
+    const el = input({ inputmode: 'numeric', value: valor ? fmt(valor) : '', placeholder: '0' });
+    el.addEventListener('input', () => {
+      const n = soloNumero(el.value);
+      el.value = n ? fmt(n) : '';
+    });
+    return el;
+  };
+  const km = numero(it.resultadoKm, S.fmtKm);
+  const precio = numero(it.precio, (n) => Number(n).toLocaleString('es-AR'));
+  hoja(
+    it.texto.trim(),
+    [
+      opciones,
+      otraFecha,
+      h('div', { class: 'fields-row' }, field('Kilómetros', km), field('Precio', precio)),
+      h('button', { class: 'btn btn-primary block', type: 'submit' }, 'Guardar'),
+    ],
+    {
+      onSubmit: () => {
+        it.resultado = 'hecho';
+        it.resultadoFecha = fecha;
+        it.resultadoKm = soloNumero(km.value);
+        it.precio = soloNumero(precio.value);
+        S.save();
+        cerrarCapa(refrescar);
+      },
+    },
+  );
+}
+
+// Imprimir el remito, directo y en blanco y negro.
+const botonImprimir = (d) =>
+  h(
+    'button',
+    { class: 'btn-circulo envio-mail', type: 'button', 'aria-label': 'Imprimir el remito', title: 'Imprimir el remito', onclick: () => imprimirRemito(d) },
+    icon('imprimir'),
+  );
+
+async function imprimirRemito(d) {
+  document.activeElement?.blur?.();
+  if (borradoEnOtro(d)) return;
+  if (S.vacio(d)) return snack('Agregá al menos un ítem para poder imprimirlo');
+  const numero = d.remito || S.siguienteRemito();
+  const hojas = dibujarRemito({ ...datosReporte(d), numero, bn: true });
+  document.getElementById('impresion')?.remove();
+  // Como imágenes: algunos celulares imprimen en blanco lo que está dibujado en pantalla.
+  const imgs = hojas.map((cv) => h('img', { src: cv.toDataURL('image/png'), alt: '' }));
+  const caja = h('div', { id: 'impresion', 'aria-hidden': 'true' }, imgs);
+  document.body.append(caja);
+  await Promise.all(imgs.map((i) => i.decode().catch(() => {})));
+  addEventListener('afterprint', () => caja.remove(), { once: true });
+  window.print();
+  S.numerarRemito(d, numero);
+  S.save();
+}
+
+// Segunda opción de envío: un mail al cliente con el remito en PDF.
+function enviarPorEmail(d) {
+  document.activeElement?.blur?.();
+  if (borradoEnOtro(d)) return;
+  if (S.vacio(d)) return snack('Agregá al menos un ítem para poder enviarlo');
+  const a = S.getAuto(d.autoId);
+  // Sin cliente: se abren los datos con el campo de email listo para escribir.
+  if (!S.getCliente(a?.clienteId)) return editarDatos(a, 'email');
+  S.save();
+  go('/mail/' + d.id);
+}
+
+function pantallaMail(id) {
+  const d = S.getDiag(id);
+  const a = d && S.getAuto(d.autoId);
+  const c = a && S.getCliente(a.clienteId);
+  if (!c || S.vacio(d)) return null;
+  const campo = input({
+    value: c.email || '',
+    type: 'email',
+    inputmode: 'email',
+    autocomplete: 'off',
+    autocapitalize: 'off',
+    placeholder: 'Ej: martin@gmail.com',
+    enterkeyhint: 'send',
+  });
+  const numero = d.remito || S.siguienteRemito();
+  const hojas = h('div', { class: 'remito-hojas' });
+  requestAnimationFrame(() => fill(hojas, dibujarRemito({ ...datosReporte(d), numero })));
+  const enviarlo = () => {
+    const email = campo.value.trim().toLowerCase();
+    if (!emailValido(email)) {
+      campo.focus();
+      return sacudir(campo);
+    }
+    if (c.email !== email) {
+      c.email = email;
+      S.save();
+    }
+    enviarRemito(d, a, c, numero);
+  };
+  enterPasaA(campo, enviarlo);
+  if (!c.email) enfocar = campo;
+  return h(
+    'div',
+    { class: 'screen angosta mail' },
+    bar(backBtn(`/auto/${a.id}/diagnostico/${d.id}`), h('h1', { class: 'bar-h1' }, 'Enviar por mail')),
+    h('div', { class: 'fields pad' }, field('Mail del cliente', campo)),
+    h('div', { class: 'pad remito-caja' }, hojas),
+    h('div', { class: 'bottombar' }, h('button', { class: 'btn btn-primary', type: 'button', onclick: enviarlo }, icon('mail'), 'Enviar presupuesto'), botonImprimir(d)),
+  );
+}
+
+// En el celular se comparte el PDF (Mail, Gmail…) y el mail del cliente queda copiado para pegarlo.
+// En la compu se descarga el PDF y se abre el mail ya escrito, para adjuntarlo.
+function enviarRemito(d, a, c, numero) {
+  if (borradoEnOtro(d)) return;
+  const t = S.db.taller || {};
+  const patente = a.patente ? S.fmtPatente(a.patente) : '';
+  const nro = String(numero).padStart(5, '0');
+  const nombre = `Presupuesto-${[a.patente, nro].filter(Boolean).join('-')}.pdf`;
+  const file = archivoPDF(dibujarRemito({ ...datosReporte(d), numero }), nombre);
+  const asunto = [`Presupuesto ${patente || a.modelo || ''}`.trim(), t.nombre].filter(Boolean).join(' · ');
+  const auto = [S.nombreAuto(a), patente].filter(Boolean).join(' · ') || 'tu vehículo';
+  const saludo = [
+    `Hola${c.nombre ? ` ${c.nombre.trim().split(' ')[0]}` : ''},`,
+    '',
+    `Te paso el presupuesto de ${auto}. Va adjunto el remito N° ${nro}.`,
+    '',
+    [t.nombre, t.telefono, t.direccion].filter(Boolean).join('\n'),
+  ].join('\n');
+  const listo = (mensaje) => {
+    S.numerarRemito(d, numero);
+    d.enviado = Date.now();
+    d.enviadoPor = 'email';
+    diagEditable = null;
+    S.save();
+    volver(`/auto/${a.id}/diagnostico/${d.id}`);
+    snack(mensaje);
+  };
+  const aMano = () => {
+    descargar(file);
+    location.href = `mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(saludo.replace(/\n/g, '\r\n'))}`;
+    listo('PDF descargado: adjuntalo al mail');
+  };
+  if (esCompu.matches || !navigator.canShare?.({ files: [file] })) return aMano();
+  navigator.clipboard?.writeText(c.email).catch(() => {});
+  // Sincrónico hasta share(): Safari exige que siga "dentro" del toque.
+  navigator.share({ files: [file], title: asunto, text: saludo }).then(
+    () => listo('Enviado'),
+    (e) => {
+      if (e.name !== 'AbortError') aMano();
+    },
+  );
+}
+
+// ---------- Envío
+
+const datosReporte = (d, modo = 'diagnostico') => {
+  const auto = S.getAuto(d.autoId);
+  return { taller: S.db.taller, logo: logoImg, auto, cliente: S.getCliente(auto?.clienteId), diag: d, modo };
+};
+
+function nombreArchivo(d, ext, modo = 'diagnostico') {
+  const a = S.getAuto(d.autoId);
+  const que = modo === 'trabajo' ? 'Trabajo-realizado' : 'Diagnostico';
+  return `${que}-${a?.patente || 'auto'}-${S.isoLocal(modo === 'trabajo' ? Date.now() : d.fecha)}.${ext}`;
+}
+
+function descargar(file) {
+  const url = URL.createObjectURL(file);
+  // Sin agregarlo a la página: el nombre del archivo lleva la patente.
+  h('a', { href: url, download: file.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+// La imagen es cuadrada: entra entera en el chat. Si no entra todo en una, van varias numeradas.
+function archivos(datos, formato, nombre) {
+  if (formato === 'pdf') return [archivoPDF(dibujarPDF(datos), nombre)];
+  const hojas = dibujarImagenes(datos);
+  return hojas.map((cv, i) => archivoPNG(cv, hojas.length > 1 ? nombre.replace(/\.png$/, `-${i + 1}.png`) : nombre));
+}
+
+// En el celular abre el menú de compartir (WhatsApp aparece primero).
+// En la compu descarga los archivos y abre el chat del cliente.
+async function compartir(files, cliente) {
+  if (navigator.canShare?.({ files })) {
+    try {
+      await navigator.share({ files });
+      return 'compartido';
+    } catch (e) {
+      if (e.name === 'AbortError') return null;
+    }
+  }
+  for (const file of files) descargar(file);
+  const wa = S.waNumber(cliente?.telefono);
+  if (wa) window.open(`https://wa.me/${wa}`, '_blank', 'noopener');
+  return 'descargado';
+}
+
+// modo 'diagnostico': lo que hay que hacer. modo 'trabajo': lo que se hizo y lo que queda.
+function borradoEnOtro(d) {
+  if (S.getDiag(d.id) && S.getAuto(d.autoId)) return false;
+  snack('Este diagnóstico se eliminó en otro dispositivo');
+  volver('/');
+  return true;
+}
+
+function enviar(d, formato, modo = 'diagnostico') {
+  document.activeElement?.blur?.();
+  if (borradoEnOtro(d)) return;
+  if (S.vacio(d)) return snack('Agregá al menos una falla para poder enviarlo');
+  // Todo sincrónico hasta share(): Safari exige que siga "dentro" del toque.
+  const datos = datosReporte(d, modo);
+  const nombre = nombreArchivo(d, formato, modo);
+  const files = archivos(datos, formato, nombre);
+  const cliente = S.getCliente(S.getAuto(d.autoId)?.clienteId);
+  compartir(files, cliente).then((r) => {
+    if (!r) return;
+    if (modo === 'trabajo') d.trabajoEnviado = Date.now();
+    else {
+      d.enviado = Date.now();
+      d.enviadoPor = 'whatsapp';
+      diagEditable = diagListo = null;
+    }
+    S.save();
+    // El vehículo pasa a "Esperando respuesta": se redibuja para que se vea.
+    const aviso = () => {
+      refrescar();
+      snack(
+        r === 'compartido'
+          ? 'Enviado'
+          : formato === 'pdf'
+            ? 'PDF descargado. Adjuntalo en el chat del cliente.'
+            : files.length > 1
+              ? 'Imágenes descargadas. Adjuntalas en el chat del cliente.'
+              : 'Imagen descargada. Adjuntala en el chat del cliente.',
+      );
+    };
+    capa ? cerrarCapa(aviso) : aviso();
+  });
+}
+
+// Vista previa: lo mismo que va a recibir el cliente, como imagen o como PDF.
+let formatoPrevia = 'png';
+const esCompu = matchMedia('(min-width: 1024px)');
+
+function pintarOpciones(el, repintar) {
+  fill(
+    el,
+    [
+      ['png', 'Imagen'],
+      ['pdf', 'PDF'],
+    ].map(([f, label]) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          'aria-selected': String(formatoPrevia === f),
+          onclick: () => {
+            formatoPrevia = f;
+            repintar();
+          },
+        },
+        label,
+      ),
+    ),
+  );
+}
+
+// ---------- Vehículo: sus datos, el cliente y el historial clínico
+
+// El diagnóstico donde está lo pendiente: si quedó repartido en varios, el último (ahí se ve todo).
+function diagDePendientes(a, pend) {
+  const diags = [...new Set(pend.map((x) => x.diag))];
+  return diags.length === 1 ? diags[0] : S.diagsDe(a.id).find((d) => !S.vacio(d));
+}
+
+function vehiculo(id, tab, diagId) {
+  const a = S.getAuto(id);
+  if (!a) return null;
+  if (tab === 'diagnostico' || tab === 'reparacion') {
+    const d = diagId ? S.getDiag(diagId) : tab === 'reparacion' ? diagDePendientes(a, S.pendientesAuto(a.id)) : S.diagsDe(a.id)[0];
+    if (d && d.autoId === a.id) return pantallaDiagnostico(d, a);
+    if (diagId) return null;
+  }
+  return pantallaAuto(a);
+}
+
+function pantallaAuto(a) {
+  const c = S.getCliente(a.clienteId);
+  const km = S.ultimoKm(a.id);
+  const wa = S.waNumber(c?.telefono);
+  const nuevoDiag = () => go(`/auto/${a.id}/diagnostico/${nuevoDiagnostico(a).id}`);
+  return h(
+    'div',
+    { class: 'screen vehiculo auto-pantalla' },
+    bar(
+      backBtn('/'),
+      h(
+        'div',
+        { class: 'bar-centro' },
+        a.patente ? plate(a.patente, 'sm') : h('button', { class: 'chip-add', type: 'button', onclick: () => editarDatos(a, 'patente') }, icon('add'), 'Patente'),
+      ),
+      iconBtn('edit', 'Datos del auto y del cliente', () => editarDatos(a)),
+    ),
+    h(
+      'section',
+      { class: 'ficha-auto', 'aria-label': 'Auto y cliente' },
+      h(
+        'div',
+        { class: 'ficha-linea' },
+        a.modelo
+          ? h('h1', null, S.nombreAuto(a))
+          : h('button', { class: 'chip-add', type: 'button', onclick: () => editarDatos(a, 'auto') }, icon('add'), 'Auto'),
+        km ? h('span', { class: 'ficha-km' }, `${S.fmtKm(km)} km`) : null,
+      ),
+      h(
+        'div',
+        { class: 'ficha-linea' },
+        c
+          ? h('button', { class: 'ficha-nombre', type: 'button', onclick: () => go('/cliente/' + c.id) }, c.nombre || 'Cliente sin nombre')
+          : h('button', { class: 'chip-add', type: 'button', onclick: () => editarDatos(a, 'cliente') }, icon('add'), 'Cliente'),
+        wa
+          ? enlace(`https://wa.me/${wa}`, { class: 'btn-circulo chico wa', 'aria-label': 'WhatsApp del cliente', title: 'WhatsApp del cliente' }, icon('wa'))
+          : c
+            ? h('button', { class: 'chip-add', type: 'button', onclick: () => editarDatos(a, 'wa') }, icon('add'), 'WhatsApp')
+            : null,
+      ),
+    ),
+    seccionHistorial(a, nuevoDiag),
+    h('button', { class: 'fab', type: 'button', 'aria-label': 'Nuevo diagnóstico', onclick: nuevoDiag }, icon('add')),
+  );
+}
+
+// Lo que falta en un auto, en dos o tres palabras: es lo único que se marca en la lista.
+function faltaEn(a) {
+  if (S.pasoAuto(a.id)?.paso === 'enviar') return { clave: 'enviar', texto: 'Falta enviar' };
+  const n = S.pendientesAuto(a.id).length;
+  return n ? { clave: 'pendientes', texto: n === 1 ? '1 pendiente' : `${n} pendientes` } : null;
+}
+
+// Historial clínico: una tarjeta por visita, con lo que se arregló y su presupuesto.
+function seccionHistorial(a, nuevoDiag) {
+  const pend = S.pendientesAuto(a.id);
+  const falta = faltaEn(a);
+  const diags = S.diagsDe(a.id).filter((d) => !S.vacio(d));
+  const dias = new Map();
+  const dia = (ts) => {
+    const k = S.isoLocal(ts);
+    if (!dias.has(k)) dias.set(k, { ts, km: 0, hechos: [], diags: [] });
+    return dias.get(k);
+  };
+  // El presupuesto va con el último día en que se arregló algo de él; si no se arregló nada, solo.
+  const ultimoDia = new Map();
+  for (const x of S.hechosAuto(a.id)) {
+    const ts = x.it.resultadoFecha || x.diag.fecha;
+    const g = dia(ts);
+    g.hechos.push(x.it);
+    g.km = Math.max(g.km, x.it.resultadoKm || 0);
+    ultimoDia.set(x.diag.id, Math.max(ultimoDia.get(x.diag.id) || 0, ts));
+  }
+  for (const d of diags) {
+    const g = dia(ultimoDia.get(d.id) || d.fecha);
+    g.diags.push(d);
+    g.km = Math.max(g.km, d.km || 0);
+  }
+  const grupos = [...dias.values()].sort((x, y) => y.ts - x.ts);
+  const titulo = (ts) => {
+    const k = S.isoLocal(ts);
+    if (k === S.isoLocal(Date.now())) return 'Hoy';
+    if (k === S.isoLocal(Date.now() - 864e5)) return 'Ayer';
+    return S.fmtFecha(ts, true);
+  };
+  const nombreDiag = (d, g) => {
+    const items = d.items.filter((i) => i.texto.trim());
+    const total = S.suma(items);
+    const cual = `${total ? 'Presupuesto' : 'Diagnóstico'}${S.isoLocal(d.fecha) === S.isoLocal(g.ts) ? '' : ` del ${S.fmtFecha(d.fecha)}`}`;
+    return [cual, total ? S.fmtPrecio(total) : items.length === 1 ? '1 falla' : `${items.length} fallas`].join(' · ');
+  };
+  return h(
+    'div',
+    { class: 'sec historial' },
+    h(
+      'div',
+      { class: 'sec-head' },
+      h('h2', null, 'Historial clínico'),
+      falta
+        ? h(
+            'button',
+            {
+              class: 'pend-chico',
+              type: 'button',
+              'data-falta': falta.clave,
+              onclick: () => {
+                const d = falta.clave === 'enviar' ? S.pasoAuto(a.id).d : diagDePendientes(a, pend);
+                go(`/auto/${a.id}/diagnostico/${d.id}`);
+              },
+            },
+            h('i', { class: 'dot' }),
+            falta.texto,
+            icon('chevron'),
+          )
+        : null,
+      h('button', { class: 'btn btn-primary btn-sm solo-compu', type: 'button', onclick: nuevoDiag }, icon('add'), 'Nuevo diagnóstico'),
+    ),
+    grupos.length
+      ? h(
+          'div',
+          { class: 'visitas' },
+          grupos.map((g) =>
+            h(
+              'article',
+              { class: 'visita' },
+              h('div', { class: 'visita-cab' }, h('h3', null, titulo(g.ts)), g.km ? h('span', null, `${S.fmtKm(g.km)} km`) : null),
+              g.hechos.map((it) =>
+                h(
+                  'div',
+                  { class: 'visita-fila' },
+                  icon('check'),
+                  h('span', null, it.texto.trim()),
+                  it.precio ? h('b', null, S.fmtPrecio(it.precio)) : null,
+                ),
+              ),
+              g.diags.map((d) =>
+                h(
+                  'button',
+                  { class: 'visita-diag', type: 'button', onclick: () => go(`/auto/${a.id}/diagnostico/${d.id}`) },
+                  h('span', null, nombreDiag(d, g)),
+                  icon('chevron'),
+                ),
+              ),
+            ),
+          ),
+        )
+      : h('p', { class: 'vacio-sec' }, 'Todavía no hay arreglos'),
+  );
+}
+
+// ---------- Resumen de lo arreglado (lo que se le manda al cliente al entregar el vehículo)
+
+function datosResumen(a) {
+  const hechos = S.hechosRecientes(a.id);
+  if (!hechos.length) return null;
+  // Lo pendiente va como pendiente, aunque antes se haya marcado "para después" o "no quiso".
+  // Lo presupuestado hace mucho va sin precio: se vuelve a presupuestar.
+  const pend = S.pendientesAuto(a.id).map((x) => ({ ...x.it, resultado: null, precio: S.vigente(x.diag) ? x.it.precio : null }));
+  const items = [...hechos.map((x) => x.it), ...pend];
+  const fecha = Math.max(...hechos.map((x) => x.it.resultadoFecha || 0));
+  const km = Math.max(0, ...hechos.map((x) => x.it.resultadoKm || 0)) || S.ultimoKm(a.id);
+  return {
+    taller: S.db.taller,
+    logo: logoImg,
+    auto: a,
+    cliente: S.getCliente(a.clienteId),
+    diag: { fecha, km, nota: '', items },
+    modo: 'trabajo',
+  };
+}
+
+function enviarResumen(a, formato = 'png') {
+  document.activeElement?.blur?.();
+  const datos = datosResumen(a);
+  if (!datos) return snack('Marcá al menos un arreglo como hecho');
+  const nombre = `Trabajo-realizado-${a.patente || 'vehiculo'}-${S.isoLocal(Date.now())}.${formato}`;
+  compartir(archivos(datos, formato, nombre), S.getCliente(a.clienteId)).then((r) => {
+    if (!r) return;
+    snack(r === 'compartido' ? 'Resumen enviado' : 'Imagen descargada. Adjuntala en el chat del cliente.');
+  });
+}
+
+// Auto y cliente en una sola hoja. Todo es opcional: se completa cuando se tiene.
+function editarDatos(a, foco = null) {
+  refrescarListas();
+  const c = S.getCliente(a.clienteId);
+  const f = camposAuto({
+    patente: S.fmtPatente(a.patente),
+    auto: S.nombreAuto(a),
+    nombre: c?.nombre,
+    telefono: c?.telefono,
+    email: c?.email,
+    conSugerencias: !c,
+  });
+  const campos = { patente: f.pat, auto: f.auto, cliente: f.nom, wa: f.tel, email: f.em };
+  hoja(
+    'Datos',
+    [
+      f.lista,
+      h('button', { class: 'btn btn-primary block', type: 'submit' }, 'Guardar'),
+      h('button', { class: 'btn-text danger', type: 'button', onclick: () => cerrarCapa(() => borrarAutoUI(a)) }, 'Eliminar vehículo'),
+    ],
+    {
+      onSubmit: () => {
+        const p = S.normPatente(f.pat.value);
+        if (p && S.db.autos.some((x) => x.patente === p && x.id !== a.id)) {
+          sacudir(f.pat);
+          return snack('Ya hay un vehículo con esa patente');
+        }
+        const nombre = f.nom.value.trim();
+        const telefono = f.tel.value.trim();
+        const email = f.em.value.trim().toLowerCase();
+        if (email && !emailValido(email)) {
+          sacudir(f.em);
+          return snack('Revisá el mail');
+        }
+        a.patente = p;
+        // Si el auto no se tocó, se guarda como estaba.
+        if (f.auto.value.trim() !== S.nombreAuto(a)) Object.assign(a, S.separarAuto(f.auto.value));
+        if (c) {
+          if (nombre || telefono || email) {
+            c.nombre = nombre;
+            c.telefono = telefono;
+            c.email = email;
+          }
+        } else {
+          const nuevo = S.clientePara({ nombre, telefono, email });
+          if (nuevo) a.clienteId = nuevo.id;
+        }
+        S.save();
+        cerrarCapa(refrescar);
+      },
+    },
+  );
+  // En el mismo toque que abrió la hoja, así sube el teclado (iOS incluido).
+  campos[foco]?.focus({ preventScroll: true });
+}
+
+function borrarAutoUI(a) {
+  confirmarBorrado({
+    titulo: 'Eliminar vehículo',
+    texto: 'Se borra con todo su historial, en todos tus dispositivos.',
+    boton: 'Eliminar vehículo',
+    alConfirmar: () => {
+      const deshacer = S.borrarAuto(a.id);
+      S.save();
+      volver('/');
+      snack('Vehículo eliminado', 'Deshacer', () => {
+        deshacer();
+        refrescar();
+      });
+    },
+  });
+}
+
+// ---------- Cliente
+
+function fichaCliente(id) {
+  const c = S.getCliente(id);
+  if (!c) return null;
+  const autos = S.autosDe(c.id)
+    .map((a) => ({ a, t: S.ultimaActividad(a) }))
+    .sort((x, y) => y.t - x.t);
+  const wa = S.waNumber(c.telefono);
+  const tel = (c.telefono || '').replace(/[^\d+]/g, '');
+  const accion = (url, ic, texto, cls = '') =>
+    enlace(url, { class: `accion ${cls}` }, h('span', { class: 'accion-circulo' }, icon(ic)), texto);
+  return h(
+    'div',
+    { class: 'screen ficha-cliente angosta' },
+    bar(backBtn('/'), h('span', { class: 'bar-centro' }), iconBtn('edit', 'Editar cliente', () => editarCliente(c))),
+    h('h1', { class: 'cliente-nombre' }, c.nombre || 'Cliente sin nombre'),
+    wa || tel || c.email
+      ? h(
+          'div',
+          { class: 'cliente-acciones' },
+          wa ? accion(`https://wa.me/${wa}`, 'wa', 'WhatsApp', 'wa') : null,
+          tel ? accion(`tel:${tel}`, 'phone', 'Llamar') : null,
+          c.email ? accion(`mailto:${c.email}`, 'mail', 'Mail') : null,
+        )
+      : null,
+    h(
+      'div',
+      { class: 'autos' },
+      autos.map(({ a }) => filaAuto(a, null)),
+      h('button', { class: 'agregar-raya', type: 'button', onclick: () => agregarAuto(c) }, icon('add'), 'Agregar vehículo'),
+    ),
+  );
+}
+
+function agregarAuto(c) {
+  const f = camposAuto({ patente: '', auto: '', cliente: false, conSugerencias: false });
+  hoja('Agregar vehículo', [f.lista, h('button', { class: 'btn btn-primary block', type: 'submit' }, 'Guardar')], {
+    foco: true,
+    onSubmit: () => {
+      const p = S.normPatente(f.pat.value);
+      const { modelo, anio } = S.separarAuto(f.auto.value);
+      if (!p && !modelo) return sacudir(f.pat);
+      const existente = S.autoPorPatente(p);
+      if (existente) existente.clienteId = c.id;
+      else S.crearAuto({ patente: p, modelo, anio, clienteId: c.id });
+      S.save();
+      cerrarCapa(refrescar);
+    },
+  });
+}
+
+function editarCliente(c) {
+  const nom = input({ value: c.nombre, autocapitalize: 'words' });
+  const tel = input({ value: c.telefono, type: 'tel', inputmode: 'tel', placeholder: '351 555 0101' });
+  const em = input({ value: c.email, type: 'email', inputmode: 'email', autocapitalize: 'off', placeholder: 'Opcional' });
+  hoja(
+    'Cliente',
+    [
+      h('div', { class: 'fields' }, field('Nombre', nom), field('WhatsApp', tel), field('Mail', em)),
+      h('button', { class: 'btn btn-primary block', type: 'submit' }, 'Guardar'),
+      h(
+        'button',
+        {
+          class: 'btn-text danger',
+          type: 'button',
+          onclick: () =>
+            cerrarCapa(() =>
+              confirmarBorrado({
+                titulo: 'Eliminar cliente',
+                texto: 'Sus vehículos y su historial quedan guardados.',
+                boton: 'Eliminar cliente',
+                alConfirmar: () => {
+                  const deshacer = S.borrarCliente(c.id);
+                  S.save();
+                  volver('/');
+                  snack('Cliente eliminado', 'Deshacer', () => {
+                    deshacer();
+                    refrescar();
+                  });
+                },
+              }),
+            ),
+        },
+        'Eliminar cliente',
+      ),
+    ],
+    {
+      onSubmit: () => {
+        if (!nom.value.trim() && !tel.value.trim() && !em.value.trim()) return sacudir(nom);
+        if (em.value.trim() && !emailValido(em.value)) return sacudir(em);
+        c.nombre = nom.value.trim();
+        c.telefono = tel.value.trim();
+        c.email = em.value.trim().toLowerCase();
+        S.save();
+        cerrarCapa(refrescar);
+      },
+    },
+  );
+}
+
+// ---------- Ajustes
+
+// El logo se guarda con su forma (no se recorta cuadrado) y con fondo transparente.
+async function logoDesde(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = rej;
+      i.src = url;
+    });
+    const k = Math.min(1, 640 / img.naturalWidth, 320 / img.naturalHeight);
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(img.naturalWidth * k));
+    cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/png');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Elegir el logo desde cualquier pantalla (Ajustes o la vista previa).
+function elegirLogo(luego) {
+  const inp = h('input', {
+    type: 'file',
+    accept: 'image/*',
+    hidden: true,
+    onchange: async (e) => {
+      const f = e.target.files[0];
+      inp.remove();
+      if (!f || !S.db.taller) return;
+      try {
+        S.db.taller.logo = await logoDesde(f);
+        S.save();
+        await cargarLogo();
+        luego?.();
+        snack('Logo guardado');
+      } catch {
+        snack('No se pudo usar esa imagen');
+      }
+    },
+  });
+  document.body.append(inp);
+  inp.click();
+}
+
+// ---------- Equipo: quiénes están conectados al taller. El dueño suma y quita.
+
+const TIPOS_DISPOSITIVO = { iphone: 'iPhone', android: 'Celular Android', compu: 'Compu' };
+
+function seccionEquipo() {
+  const caja = h('div', { class: 'equipo' }, h('p', { class: 'hint pad' }, 'Cargando el equipo…'));
+  const pintar = () =>
+    Sync.equipo()
+      .then((eq) => {
+        if (!caja.isConnected) return;
+        const dueno = eq.rol === 'dueño';
+        fill(
+          caja,
+          h('div', { class: 'card' }, eq.miembros.map((m) => filaMiembro(m, eq.yo, dueno, pintar))),
+          dueno
+            ? h(
+                'div',
+                { class: 'pad equipo-sumar' },
+                h('button', { class: 'btn btn-primary block', type: 'button', onclick: sumarMecanico }, icon('qr'), 'Sumar un mecánico'),
+              )
+            : null,
+        );
+      })
+      .catch(() => {
+        if (caja.isConnected) fill(caja, h('p', { class: 'hint pad' }, 'Con internet acá ves quiénes están conectados al taller.'));
+      });
+  requestAnimationFrame(pintar);
+  return caja;
+}
+
+function filaMiembro(m, yo, dueno, repintar) {
+  const esYo = m.id === yo;
+  const tipo = TIPOS_DISPOSITIVO[m.tipo] || 'Otro dispositivo';
+  const nombre = esYo ? 'Vos' : m.nombre || tipo;
+  const rol = m.rol === 'mecanico' ? 'Mecánico' : 'Dueño';
+  const uso = m.ultimo_uso ? `usó la app ${S.hace(Date.parse(m.ultimo_uso))}` : 'todavía no entró';
+  const sub = esYo ? `Este dispositivo · ${rol.toLowerCase()}` : `${rol} · ${uso}`;
+  const editable = dueno && !esYo;
+  const textos = [h('span', { class: 'row-title' }, nombre), h('span', { class: 'row-sub' }, sub)];
+  return h(
+    'div',
+    { class: 'row miembro' },
+    h(
+      'span',
+      { class: `avatar ${esYo ? 'yo' : m.rol === 'mecanico' ? 'mecanico' : ''}`, 'aria-hidden': 'true' },
+      m.nombre && !esYo ? m.nombre.trim().charAt(0).toUpperCase() : icon(esYo ? 'persona' : m.tipo === 'compu' ? 'pc' : 'celu'),
+    ),
+    editable
+      ? h('button', { class: 'row-main', type: 'button', 'aria-label': `Cambiar el nombre de ${nombre}`, onclick: () => nombrarMiembro(m, repintar) }, textos)
+      : h('span', { class: 'row-main' }, textos),
+    editable
+      ? h('button', { class: 'btn-text danger', type: 'button', onclick: () => quitarMiembro(m, nombre, repintar) }, 'Quitar')
+      : null,
+  );
+}
+
+function nombrarMiembro(m, repintar) {
+  const campo = input({ value: m.nombre || '', placeholder: 'Ej: Celular de Juan', autocapitalize: 'words', enterkeyhint: 'done', 'aria-label': 'Nombre' });
+  const boton = h('button', { class: 'btn btn-primary block', type: 'submit' }, 'Guardar');
+  hoja('Nombre del dispositivo', [field('Así lo vas a ver en la lista', campo), boton], {
+    foco: true,
+    onSubmit: async () => {
+      boton.disabled = true;
+      try {
+        await Sync.nombrarDispositivo(m.id, campo.value);
+        cerrarCapa(repintar);
+      } catch {
+        boton.disabled = false;
+        snack('No se pudo guardar. Probá con internet.');
+      }
+    },
+  });
+}
+
+function quitarMiembro(m, nombre, repintar) {
+  confirmarBorrado({
+    titulo: `¿Quitar ${nombre}?`,
+    texto: 'No va a poder volver a entrar.',
+    boton: 'Quitar del taller',
+    alConfirmar: async () => {
+      try {
+        await Sync.quitarDispositivo(m.id);
+        snack(`${nombre} ya no tiene acceso al taller`);
+        repintar();
+      } catch {
+        snack('No se pudo quitar. Probá con internet.');
+      }
+    },
+  });
+}
+
+// ---------- Taller: cinco renglones, cada uno con lo suyo
+
+const filaTaller = (ic, texto, hacer, { fin = icon('chevron'), sub = '', cls = '' } = {}) =>
+  h(
+    'button',
+    { class: `fila-taller ${cls}`, type: 'button', onclick: hacer },
+    icon(ic),
+    h('span', { class: 'fila-taller-texto' }, texto, sub ? h('small', null, sub) : null),
+    fin ? h('span', { class: 'fila-taller-fin', 'aria-hidden': 'true' }, fin) : null,
+  );
+
+function ajustes() {
+  return h(
+    'div',
+    { class: 'screen angosta taller' },
+    bar(h('span', { class: 'solo-celu' }, backBtn('/')), h('h1', { class: 'bar-h1' }, 'Taller')),
+    h(
+      'div',
+      { class: 'lista-taller' },
+      filaTaller('taller', 'Datos del taller', () => go('/ajustes/datos')),
+      filaTaller('equipo', 'Equipo', () => go('/ajustes/equipo')),
+      filaAvisos(),
+      esCelular() && !instalada() ? filaTaller('download', 'Instalar la app', instalar) : null,
+      S.sync.email
+        ? filaTaller('salir', 'Cerrar sesión', cerrarSesionUI, { fin: null, sub: S.sync.email })
+        : filaTaller('mail', 'Ingresar con mail', ingresarConEmailHoja),
+    ),
+    estadoNube('solo-celu nube-ajustes'),
+  );
+}
+
+// Notificaciones: se prende y se apaga con un toque.
+function filaAvisos() {
+  const llave = h('span', { class: 'llave' }, h('i'));
+  let estado = null;
+  const fila = filaTaller(
+    'campana',
+    'Notificaciones',
+    async () => {
+      if (estado === 'imposible') return instalar();
+      if (estado === 'bloqueados') return snack('Están bloqueadas en los ajustes del celular');
+      fila.disabled = true;
+      try {
+        if (estado === 'activos') {
+          await Sync.desactivarAvisos();
+          snack('Notificaciones apagadas');
+        } else {
+          await Sync.activarAvisos();
+          snack('Notificaciones prendidas');
+        }
+      } catch (e) {
+        snack(e.permiso ? 'El celular no dio permiso para los avisos' : 'No se pudieron prender');
+      }
+      fila.disabled = false;
+      pintar();
+    },
+    { fin: llave },
+  );
+  fila.setAttribute('role', 'switch');
+  fila.setAttribute('aria-checked', 'false');
+  const pintar = async () => {
+    estado = await Sync.estadoAvisos();
+    // En el iPhone llegan solo con la app instalada; otros navegadores no los reciben.
+    fila.hidden = estado === 'imposible' && !(/iPhone|iPad|iPod/.test(navigator.userAgent) && !instalada());
+    fila.setAttribute('aria-checked', String(estado === 'activos'));
+  };
+  pintar();
+  return fila;
+}
+
+function cerrarSesionUI() {
+  const cerrar = async () => {
+    // Primero se sube todo: nada se pierde al salir.
+    await Sync.sincronizar();
+    if (Object.keys(S.sync.sucios).length) return snack('Sin internet. Probá de nuevo.');
+    await Sync.desactivarAvisos().catch(() => {});
+    S.olvidarTodo();
+    location.replace(location.pathname);
+  };
+  hoja(
+    'Cerrar sesión',
+    [
+      h('button', { class: 'btn btn-peligro block', type: 'submit' }, icon('salir'), 'Cerrar sesión'),
+      h('button', { class: 'btn btn-ghost block', type: 'button', onclick: () => cerrarCapa() }, 'Cancelar'),
+    ],
+    { onSubmit: () => cerrarCapa(cerrar) },
+  );
+}
+
+const pantallaTaller = (tituloPantalla, ...kids) =>
+  h('div', { class: 'screen angosta taller' }, bar(backBtn('/ajustes'), h('h1', { class: 'bar-h1' }, tituloPantalla)), ...kids);
+
+function datosTaller() {
+  const t = S.db.taller;
+  const set = (k) => (e) => {
+    t[k] = e.target.value.trim();
+    S.save();
+  };
+  const nombre = input({
+    value: t.nombre,
+    autocapitalize: 'words',
+    oninput: (e) => {
+      if (!e.target.value.trim()) return;
+      t.nombre = e.target.value.trim();
+      S.save();
+    },
+    onblur: (e) => {
+      e.target.value = t.nombre;
+    },
+  });
+  const tel = input({ value: t.telefono, type: 'tel', inputmode: 'tel', placeholder: 'Opcional', oninput: set('telefono') });
+  const dir = input({ value: t.direccion, autocapitalize: 'sentences', placeholder: 'Opcional', oninput: set('direccion') });
+  return pantallaTaller(
+    'Datos del taller',
+    h(
+      'div',
+      { class: 'pad logo-bloque' },
+      h(
+        'button',
+        { class: `logo-zona${t.logo ? ' con-logo' : ''}`, type: 'button', onclick: () => elegirLogo(refrescar) },
+        t.logo ? h('img', { src: t.logo, alt: 'Logo del taller' }) : [icon('image'), h('span', null, 'Subir el logo')],
+      ),
+      t.logo
+        ? h(
+            'div',
+            { class: 'logo-pie' },
+            h('button', { class: 'btn-text', type: 'button', onclick: () => elegirLogo(refrescar) }, 'Cambiar logo'),
+            h(
+              'button',
+              {
+                class: 'btn-text danger',
+                type: 'button',
+                onclick: () => {
+                  t.logo = null;
+                  S.save();
+                  cargarLogo();
+                  refrescar();
+                },
+              },
+              'Quitar logo',
+            ),
+          )
+        : null,
+    ),
+    h('div', { class: 'fields pad' }, field('Nombre', nombre), field('WhatsApp', tel), field('Dirección', dir)),
+  );
+}
+
+function equipoTaller() {
+  return pantallaTaller('Equipo', seccionEquipo());
+}
+
+// ---------- Inicio
+
+// Al tocar el link del mail se vuelve a la app con la sesión en la dirección.
+function vueltaDelMail() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.get('access_token')) return { token: p.get('access_token') };
+  if (p.get('error_code') || p.get('error')) return { error: true };
+  return null;
+}
+const mail = vueltaDelMail();
+if (mail) history.replaceState({ depth: 0 }, '', location.pathname + location.search + '#/');
+if (!history.state) history.replaceState({ depth: 0 }, '', location.hash || '#/');
+render();
+// Arranque: el logo se queda un momento y, al irse, entra la pantalla de a partes.
+{
+  const splash = document.getElementById('splash');
+  setTimeout(
+    () => {
+      splash?.classList.add('fuera');
+      app.classList.add('arranque');
+      setTimeout(() => {
+        splash?.remove();
+        // Ya entró: que no repita la aparición al sacar el modo arranque.
+        app.querySelector('.screen')?.classList.add('quieta');
+        app.classList.remove('arranque');
+        arrancando = false;
+      }, 900);
+    },
+    Math.max(0, 650 - performance.now()),
+  );
+}
+if (mail?.token) {
+  app.replaceChildren(esqueletoInicio());
+  Sync.entrarConSesion(mail.token)
+    .then(() => {
+      render();
+      snack('Listo. Ya estás en tu taller.');
+    })
+    .catch(() => {
+      render();
+      snack('No se pudo entrar. Pedí otro mail.');
+    });
+} else if (mail?.error) snack('El link venció o ya se usó. Pedí otro.');
+
+// Si llega algo del otro dispositivo, se ve al toque (salvo que estén escribiendo).
+let refrescoPendiente = false;
+const escribiendo = () => document.activeElement?.matches?.('input, textarea');
+
+// Con el teclado abierto, el menú de abajo se esconde: no ocupa lugar arriba del teclado.
+const marcarTeclado = () =>
+  document.body.classList.toggle(
+    'teclado',
+    esCelular() && !!document.activeElement?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea'),
+  );
+document.addEventListener('focusin', marcarTeclado);
+document.addEventListener('focusout', () => setTimeout(marcarTeclado, 0));
+Sync.alCambiarEstado((e) => e === 'sin-acceso' && render());
+Sync.iniciar(() => {
+  cargarLogo();
+  if (capa || escribiendo()) refrescoPendiente = true;
+  else render({ mantener: true });
+});
+document.addEventListener('focusout', () =>
+  setTimeout(() => {
+    if (refrescoPendiente && !capa && !escribiendo()) {
+      refrescoPendiente = false;
+      render({ mantener: true });
+    }
+  }, 300),
+);
+
+// Cuando la app ya está en pantalla, para no demorar el arranque.
+setTimeout(iniciarClarity, 2500);
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
