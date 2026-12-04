@@ -327,22 +327,6 @@ function cabAuto(a, { derecha = null, alVolver = null, extra = null, titulo = 's
   );
 }
 
-// Los cinco pasos de un diagnóstico nuevo.
-const PASOS = ['Auto', 'Cliente', 'Fallas', 'Km', 'Enviar'];
-const pasosDiag = (n) =>
-  h(
-    'ol',
-    { class: 'pasos-diag', 'aria-label': `Paso ${n} de 5: ${PASOS[n - 1]}` },
-    PASOS.map((t, i) =>
-      h(
-        'li',
-        { class: i + 1 < n ? 'hecho' : i + 1 === n ? 'aca' : null, 'aria-current': i + 1 === n ? 'step' : null },
-        h('span', { class: 'paso-circulo' }, i + 1 < n ? icon('check') : String(i + 1)),
-        t,
-      ),
-    ),
-  );
-
 // El estado de una falla, con su ícono: Urgente (triángulo), Pendiente (reloj), En buen estado (tilde).
 const ICONO_ESTADO = { urgente: 'urgente', pronto: 'pendiente', bien: 'bien' };
 const iconoEstado = (estado) => icon(ICONO_ESTADO[estado] || 'pendiente');
@@ -1377,7 +1361,6 @@ function nuevo() {
     fill(
       pantalla,
       cabAuto(null, { nombre: 'Nuevo diagnóstico', alVolver: () => volver('/') }),
-      pasosDiag(1),
       h(
         'form',
         { class: 'paso-form sube', novalidate: true, onsubmit: (e) => (e.preventDefault(), seguir()) },
@@ -1447,7 +1430,6 @@ function nuevo() {
     fill(
       pantalla,
       cabAuto(autoDeLosDatos(), { donde: 'Diagnóstico', alVolver: () => pasoAuto(false) }),
-      pasosDiag(2),
       h(
         'form',
         { class: 'paso-form sube', novalidate: true, onsubmit: (e) => (e.preventDefault(), terminar()) },
@@ -1958,7 +1940,7 @@ function editorPartes(d, a) {
   }
   const abajo = enPasos ? tarjetaSeguir() : tarjetaEnvio(true);
   sumar();
-  const arriba = enPasos ? [cabAuto(a, { donde: 'Diagnóstico' }), pasosDiag(3)] : cabezaTrabajo(a, 'Diagnóstico', marcaGuardado, listo);
+  const arriba = enPasos ? cabAuto(a, { donde: 'Diagnóstico' }) : cabezaTrabajo(a, 'Diagnóstico', marcaGuardado, listo);
   return { cuerpo: [arriba, cuerpo], abajo, clase: enPasos ? 'editor en-pasos' : 'editor' };
 }
 
@@ -1994,7 +1976,6 @@ function pantallaKm(d, a) {
     'div',
     { class: 'screen vehiculo sin-cabecera diag paso-km angosto' },
     cabAuto(a, { donde: 'Diagnóstico' }),
-    pasosDiag(4),
     h('label', { class: 'km-grande sube' }, h('span', { class: 'km-pregunta' }, '¿Cuántos km tiene?'), h('span', { class: 'km-caja' }, km, h('span', null, 'km'))),
     h(
       'div',
@@ -2026,7 +2007,6 @@ function pantallaEnviar(d, a) {
     'div',
     { class: 'screen vehiculo sin-cabecera diag paso-enviar angosto' },
     cabAuto(a, { donde: 'Diagnóstico' }),
-    pasosDiag(5),
     h(
       'section',
       { class: 'tarjeta resumen sube', 'aria-label': 'Diagnóstico' },

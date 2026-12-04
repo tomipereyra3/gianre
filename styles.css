@@ -6991,78 +6991,6 @@ h1.cab-nombre {
   gap: 12px;
 }
 
-/* ---------- Los cinco pasos del diagnóstico */
-.pasos-diag {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  margin: 0;
-  padding: 18px 16px 0;
-  list-style: none;
-}
-
-.pasos-diag li {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-/* La línea va por debajo de los círculos y se pinta de amarillo hasta el paso actual */
-.pasos-diag li + li::before {
-  content: '';
-  position: absolute;
-  left: -50%;
-  right: 50%;
-  top: 14px;
-  height: 4px;
-  background: var(--surface-3);
-}
-
-.pasos-diag li.hecho + li::before,
-.pasos-diag li.hecho::before {
-  background: var(--accent);
-}
-
-.paso-circulo {
-  position: relative;
-  z-index: 1;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--surface-3);
-  color: var(--text-2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  font-weight: 700;
-  transition: background-color 0.24s var(--suave), color 0.24s var(--suave);
-}
-
-.paso-circulo .icon {
-  width: 20px;
-  height: 20px;
-}
-
-.pasos-diag li.hecho .paso-circulo {
-  color: var(--accent);
-}
-
-.pasos-diag li.aca {
-  color: var(--text);
-  font-weight: 800;
-}
-
-.pasos-diag li.aca .paso-circulo {
-  background: var(--accent);
-  color: var(--tinta);
-}
-
 /* ---------- Pasos 1 y 2 */
 .paso-form {
   display: flex;
@@ -7084,9 +7012,13 @@ h1.cab-nombre {
   font-size: 9px;
 }
 
-/* El botón de cada paso va abajo de todo */
-.paso-form {
-  min-height: calc(100dvh - 150px - env(safe-area-inset-top));
+/* El botón de cada paso va abajo de todo: el formulario llena lo que queda de la pantalla */
+.screen.pasos-nuevo {
+  padding-bottom: 0;
+}
+
+.screen.pasos-nuevo > .paso-form {
+  flex: 1 0 auto;
 }
 
 .paso-form > .bottombar {
