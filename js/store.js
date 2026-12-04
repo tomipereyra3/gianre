@@ -503,7 +503,8 @@ export const iniciales = (nombre) =>
 
 // Con espacio duro: el signo y el número nunca quedan en dos renglones.
 export const fmtPrecio = (n) => `$\u00a0${Math.round(Number(n) || 0).toLocaleString('es-AR')}`;
-export const suma = (items) => items.reduce((s, i) => s + (Number(i.precio) || 0), 0);
+// Lo que está en buen estado no lleva precio: no suma al total.
+export const suma = (items) => items.reduce((s, i) => s + (i.estado === 'bien' ? 0 : Number(i.precio) || 0), 0);
 export const conPrecio = (items) => items.some((i) => Number(i.precio) > 0);
 
 // ---------- Consultas
@@ -700,6 +701,22 @@ export function pasoAuto(autoId) {
 
 export const EN_CURSO = ['enviar', 'espera', 'repara'];
 
+// El aviso de la lista, en dos o tres palabras.
+// "N fallas sin reparar" dura una semana desde lo último que pasó (el envío o el último arreglo).
+export const DIAS_AVISO = 7;
+export function avisoAuto(autoId) {
+  const p = pasoAuto(autoId);
+  if (!p) return null;
+  if (p.paso === 'enviar') return { clave: 'enviar', texto: 'Diagnóstico sin enviar' };
+  if (p.paso !== 'espera' && p.paso !== 'repara') return null;
+  const n = pendientesAuto(autoId).filter((x) => vigente(x.diag)).length;
+  if (!n) return null;
+  const ultimoArreglo = Math.max(0, ...hechosAuto(autoId).map((x) => x.it.resultadoFecha || 0));
+  const desde = Math.max(p.d.enviado || 0, ultimoArreglo);
+  if (Date.now() - desde > DIAS_AVISO * 864e5) return null;
+  return { clave: 'fallas', texto: n === 1 ? '1 falla sin reparar' : `${n} fallas sin reparar` };
+}
+
 // Rojo: queda algo urgente sin hacer. Amarillo: queda algo. Verde: al día.
 export function semaforo(autoId) {
   if (!diagsDe(autoId).some((d) => !vacio(d))) return null;
@@ -739,7 +756,7 @@ export function clientePara({ nombre = '', telefono = '', email = '' }) {
   const wa = waNumber(telefono);
   let c = wa && db.clientes.find((x) => waNumber(x.telefono) === wa);
   if (!c && email) c = db.clientes.find((x) => (x.email || '').toLowerCase() === email);
-  if (!c && nombre) c = db.clientes.find((x) => fold(x.nombre) === fold(nombre) && (!wa || !x.telefono));
+  // Por el nombre solo, nunca: dos "Nico" pueden ser personas distintas. Eso se pregunta en pantalla.
   if (c) {
     if (!c.telefono && telefono) c.telefono = telefono;
     if (!c.nombre && nombre) c.nombre = nombre;
@@ -747,6 +764,19 @@ export function clientePara({ nombre = '', telefono = '', email = '' }) {
     return c;
   }
   c = { id: uid(), nombre, telefono, email, creado: Date.now() };
+  db.clientes.push(c);
+  return c;
+}
+
+// Los clientes que se llaman igual: para preguntar "¿Cuál Nico?" antes de elegir uno.
+export const clientesConNombre = (nombre) => {
+  const n = fold(nombre);
+  return n ? db.clientes.filter((c) => fold(c.nombre) === n) : [];
+};
+
+// Un cliente nuevo, aunque ya haya otro con el mismo nombre.
+export function clienteNuevo({ nombre = '', telefono = '', email = '' }) {
+  const c = { id: uid(), nombre: nombre.trim(), telefono: telefono.trim(), email: email.trim().toLowerCase(), creado: Date.now() };
   db.clientes.push(c);
   return c;
 }

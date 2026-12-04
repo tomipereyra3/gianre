@@ -1,33 +1,33 @@
 /* ---------- Tokens (oscuro, con acento amarillo) */
 
 :root {
-  --bg: #0f0f0f;
-  --bg-2: #0a0a0a;
-  --lateral: #131313;
-  --surface: #1a1a1a;
-  --surface-2: #1f1f1f;
-  --surface-3: #262626;
-  --line: rgba(255, 255, 255, 0.07);
-  --line-2: rgba(255, 255, 255, 0.12);
-  --text: #f4f4ef;
-  --text-2: #d4d4cd;
-  --muted: #a3a39c;
-  --faint: #74746e;
+  --bg: #080808;
+  --bg-2: #050505;
+  --lateral: #121212;
+  --surface: #2a2a2a;
+  --surface-2: #2a2a2a;
+  --surface-3: #3d3d3d;
+  --line: rgba(255, 255, 255, 0.06);
+  --line-2: rgba(255, 255, 255, 0.13);
+  --text: #ffffff;
+  --text-2: #e0e0e0;
+  --muted: #c4c4c4;
+  --faint: #9a9a9a;
   --accent: #e9f516;
   --accent-hover: #f4fa7a;
   --on-accent: #121212;
   --accent-glow: rgba(233, 245, 22, 0.12);
   --wa: #25d366;
   --on-wa: #ffffff;
-  --urgente: #ff5c50;
-  --urgente-bg: rgba(255, 92, 80, 0.14);
-  --urgente-text: #ff8a80;
-  --pronto: #ffa43b;
-  --pronto-bg: rgba(255, 164, 59, 0.14);
-  --pronto-text: #ffb862;
-  --bien: #43d17f;
-  --bien-bg: rgba(67, 209, 127, 0.14);
-  --bien-text: #6fdc9c;
+  --urgente: #ff5449;
+  --urgente-bg: rgba(255, 84, 73, 0.14);
+  --urgente-text: #ff5449;
+  --pronto: #ff9f2e;
+  --pronto-bg: rgba(255, 159, 46, 0.14);
+  --pronto-text: #ff9f2e;
+  --bien: #3ddc84;
+  --bien-bg: rgba(61, 220, 132, 0.14);
+  --bien-text: #3ddc84;
   --mercosur: #0c1f99;
   --scrim: rgba(0, 0, 0, 0.66);
   --shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
@@ -36,6 +36,8 @@
   --suave: cubic-bezier(0.2, 0.8, 0.2, 1);
   --acelera: cubic-bezier(0.4, 0, 1, 1);
   --pareja: cubic-bezier(0.4, 0, 0.2, 1);
+  --tinta: #141414;
+  --cian: #32cede;
   color-scheme: dark;
 }
 
@@ -43,7 +45,7 @@
 [data-estado='pronto'] { --c: var(--pronto); --c-bg: var(--pronto-bg); --c-text: var(--pronto-text); }
 [data-estado='bien'] { --c: var(--bien); --c-bg: var(--bien-bg); --c-text: var(--bien-text); }
 [data-paso='enviar'] { --c: var(--accent); --c-bg: rgba(233, 245, 22, 0.12); --c-text: #eef57a; }
-[data-paso='espera'] { --c: #7cb7ff; --c-bg: rgba(124, 183, 255, 0.14); --c-text: #a9ceff; }
+[data-paso='espera'] { --c: var(--text-2); --c-bg: var(--surface-3); --c-text: var(--text-2); }
 [data-paso='repara'] { --c: var(--pronto); --c-bg: var(--pronto-bg); --c-text: var(--pronto-text); }
 [data-paso='pendientes'] { --c: #8c8c86; --c-bg: var(--surface-3); --c-text: #c9c9c2; }
 
@@ -80,7 +82,7 @@ html.locked {
 
 body {
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.4;
   color: var(--text);
@@ -145,8 +147,8 @@ textarea:focus-visible {
 }
 
 .icon {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   display: block;
   fill: currentColor;
   flex: none;
@@ -222,7 +224,7 @@ textarea:focus-visible {
   flex: 1;
   min-width: 0;
   text-align: center;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   color: #c9c9c2;
   white-space: nowrap;
@@ -239,8 +241,8 @@ textarea:focus-visible {
 
 .icon-btn,
 .btn-circulo {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -252,8 +254,8 @@ textarea:focus-visible {
 }
 
 .icon-btn .icon {
-  width: 22px;
-  height: 22px;
+  width: 21px;
+  height: 21px;
 }
 
 .icon-btn:active,
@@ -487,10 +489,10 @@ textarea:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  height: 58px;
-  padding: 0 24px;
-  border-radius: 29px;
-  font-size: 17px;
+  height: 54px;
+  padding: 0 22px;
+  border-radius: 27px;
+  font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
   transition: transform 0.1s var(--suave), background 0.15s, filter 0.15s;
@@ -532,7 +534,7 @@ textarea:focus-visible {
   height: 42px;
   padding: 0 18px;
   border-radius: 21px;
-  font-size: 15px;
+  font-size: 13px;
 }
 
 .btn-sm .icon {
@@ -614,7 +616,7 @@ textarea:focus-visible {
   justify-content: space-between;
   gap: 2px 12px;
   padding: 0 4px;
-  font-size: 15px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -628,7 +630,7 @@ textarea:focus-visible {
 }
 
 .envio-total b {
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 600;
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -639,11 +641,11 @@ textarea:focus-visible {
 }
 
 .envio-total .hecho b {
-  font-size: 15px;
+  font-size: 13px;
 }
 
 .envio-total .queda b {
-  font-size: 22px;
+  font-size: 18px;
 }
 
 .envio-botones {
@@ -685,7 +687,7 @@ textarea:focus-visible {
 }
 
 .field > span {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -698,7 +700,7 @@ textarea:focus-visible {
   border-radius: 28px;
   background: #111;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 500;
   outline: 0;
   transition: box-shadow 0.15s;
@@ -719,7 +721,7 @@ textarea.input {
 
 .input.big {
   height: 58px;
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .input.big.codigo {
@@ -728,7 +730,7 @@ textarea.input {
   letter-spacing: 0.18em;
   font-family: 'Saira Condensed', 'Plus Jakarta Sans', sans-serif;
   font-weight: 700;
-  font-size: 22px;
+  font-size: 18px;
 }
 
 .shake {
@@ -768,14 +770,14 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .marca-nombre {
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
 .bienvenida h1 {
   margin-top: 40px;
-  font-size: 30px;
+  font-size: 24px;
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -783,7 +785,7 @@ input::-webkit-calendar-picker-indicator {
 
 .lead {
   margin-top: 10px;
-  font-size: 15px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -809,7 +811,7 @@ input::-webkit-calendar-picker-indicator {
 .codigo-grande {
   max-width: 300px;
   margin: 18px 0 8px;
-  font: 700 34px/1.25 'Saira Condensed', 'Plus Jakarta Sans', sans-serif;
+  font: 700 26px/1.25 'Saira Condensed', 'Plus Jakarta Sans', sans-serif;
   letter-spacing: 0.14em;
   word-spacing: 0.2em;
 }
@@ -849,7 +851,7 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .home-taller b {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -874,7 +876,7 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .home-saludo h1 {
-  font-size: 34px;
+  font-size: 26px;
   font-weight: 500;
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -882,7 +884,7 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .home-saludo p {
-  font-size: 16px;
+  font-size: 14px;
   color: var(--muted);
 }
 
@@ -952,12 +954,12 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .seccion h2 {
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 600;
 }
 
 .seccion span {
-  font-size: 14px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -972,7 +974,7 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .empty h3 {
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 600;
   margin: 0 0 6px;
 }
@@ -1037,7 +1039,7 @@ input::-webkit-calendar-picker-indicator {
 .auto-titulo {
   grid-area: titulo;
   align-self: end;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -1183,7 +1185,7 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .row-title {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -1195,7 +1197,7 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .row-sub {
-  font-size: 14px;
+  font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1249,7 +1251,7 @@ input::-webkit-calendar-picker-indicator {
   background: var(--surface-3);
   color: var(--text-2);
   font-weight: 700;
-  font-size: 16px;
+  font-size: 14px;
 }
 
 .avatar .icon {
@@ -1266,13 +1268,13 @@ input::-webkit-calendar-picker-indicator {
 .avatar.sm {
   width: 40px;
   height: 40px;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .avatar.lg {
   width: 88px;
   height: 88px;
-  font-size: 30px;
+  font-size: 24px;
 }
 
 .tag {
@@ -1294,7 +1296,7 @@ input::-webkit-calendar-picker-indicator {
   display: flex;
   gap: 10px;
   flex: none;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -1321,14 +1323,14 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .nuevo-titulo h1 {
-  font-size: 34px;
+  font-size: 26px;
   font-weight: 500;
   line-height: 1.1;
   letter-spacing: -0.02em;
 }
 
 .nuevo-titulo p {
-  font-size: 16px;
+  font-size: 14px;
   color: var(--muted);
 }
 
@@ -1368,7 +1370,7 @@ input::-webkit-calendar-picker-indicator {
   outline: 0;
   background: transparent;
   color: var(--text);
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -1392,7 +1394,7 @@ input::-webkit-calendar-picker-indicator {
 
 .datos-id b {
   min-width: 0;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 700;
   overflow-wrap: anywhere;
 }
@@ -1437,7 +1439,7 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .editor-titulo h1 {
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.01em;
@@ -1449,7 +1451,7 @@ input::-webkit-calendar-picker-indicator {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 15px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -1495,12 +1497,12 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .banner-text b {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .banner-text span {
-  font-size: 14px;
+  font-size: 13px;
   color: var(--muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1682,7 +1684,7 @@ input::-webkit-calendar-picker-indicator {
   outline: 0;
   border-radius: 12px;
   background: #242424;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -1716,7 +1718,7 @@ input::-webkit-calendar-picker-indicator {
 @media (max-width: 359px) {
   .precio {
     padding: 0 8px;
-    font-size: 14px;
+    font-size: 13px;
   }
 }
 
@@ -1754,7 +1756,7 @@ input::-webkit-calendar-picker-indicator {
   border-radius: 21px;
   box-shadow: inset 0 0 0 1px var(--line-2);
   color: #c9c9c2;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -1783,7 +1785,7 @@ input::-webkit-calendar-picker-indicator {
 .km span:first-child {
   font-weight: 600;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 13px;
 }
 
 .km input {
@@ -1793,7 +1795,7 @@ input::-webkit-calendar-picker-indicator {
   outline: 0;
   background: none;
   text-align: right;
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -1843,7 +1845,7 @@ input::-webkit-calendar-picker-indicator {
   border-radius: 14px;
   border: 2px dashed rgba(255, 255, 255, 0.2);
   color: var(--muted);
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -1856,7 +1858,7 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .hero-linea h1 {
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.01em;
@@ -1869,21 +1871,21 @@ input::-webkit-calendar-picker-indicator {
   align-items: center;
   gap: 2px 6px;
   padding: 6px 20px 0;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--muted);
 }
 
 .hero-anio .btn-text {
   height: 32px;
   padding: 0 10px;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--accent);
 }
 
 .h1-falta {
   align-self: flex-start;
   text-align: left;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -1934,7 +1936,7 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .stat b {
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -1969,7 +1971,7 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .cliente-info b {
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -1977,13 +1979,13 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .cliente-info span {
-  font-size: 14px;
+  font-size: 13px;
   color: var(--muted);
 }
 
 .cliente-card.falta {
   width: calc(100% - 40px);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   background: transparent;
   box-shadow: none;
@@ -2061,7 +2063,7 @@ input::-webkit-calendar-picker-indicator {
   border-radius: 21px;
   box-shadow: inset 0 0 0 1px var(--line-2);
   color: var(--text-2);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   transition: background 0.15s, color 0.15s;
 }
@@ -2108,7 +2110,7 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .hero h1 {
-  font-size: 26px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.01em;
@@ -2141,7 +2143,7 @@ input::-webkit-calendar-picker-indicator {
 
 .hint {
   color: var(--muted);
-  font-size: 15px;
+  font-size: 13px;
   margin-bottom: 14px;
 }
 
@@ -2154,7 +2156,7 @@ input::-webkit-calendar-picker-indicator {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 14px;
+  font-size: 13px;
   color: #c9c9c2;
 }
 
@@ -2197,7 +2199,7 @@ input::-webkit-calendar-picker-indicator {
 
 .vincular-paso {
   font-weight: 700;
-  font-size: 16px;
+  font-size: 14px;
 }
 
 .vincular .hint {
@@ -2218,13 +2220,13 @@ input::-webkit-calendar-picker-indicator {
 
 .aviso b {
   display: block;
-  font-size: 16px;
+  font-size: 14px;
 }
 
 .aviso p {
   margin-top: 4px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .aviso-acciones {
@@ -2237,7 +2239,7 @@ input::-webkit-calendar-picker-indicator {
 
 .confirmar-texto {
   margin: -8px 0 4px;
-  font-size: 15px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -2334,7 +2336,7 @@ input::-webkit-calendar-picker-indicator {
 }
 
 .sheet h2 {
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
@@ -2404,7 +2406,7 @@ input::-webkit-calendar-picker-indicator {
   height: 36px;
   padding: 0 16px;
   border-radius: 18px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -2471,7 +2473,7 @@ input::-webkit-calendar-picker-indicator {
 .snack p {
   flex: 1;
   min-width: 0;
-  font-size: 15px;
+  font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2592,7 +2594,7 @@ body.teclado .menu-app {
 .hoy-head h1 {
   flex: 1;
   min-width: 0;
-  font-size: 30px;
+  font-size: 24px;
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -2626,7 +2628,7 @@ body.teclado .menu-app {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--text-2);
 }
@@ -2637,7 +2639,7 @@ body.teclado .menu-app {
 }
 
 .hoy-grupo h2 small {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: #8c8c86;
 }
@@ -2688,7 +2690,7 @@ body.teclado .menu-app {
 }
 
 .hoy-texto b {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -2871,7 +2873,7 @@ body.teclado .menu-app {
 }
 
 .tab-titulo h1 {
-  font-size: 30px;
+  font-size: 24px;
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -2960,7 +2962,7 @@ body.teclado .menu-app {
 }
 
 .veh-texto h1 {
-  font-size: 21px;
+  font-size: 17px;
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.01em;
@@ -2972,7 +2974,7 @@ body.teclado .menu-app {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 6px;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -3017,7 +3019,7 @@ body.teclado .menu-app {
 }
 
 .sec-head h2 {
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -3049,7 +3051,7 @@ body.teclado .menu-app {
 
 .sec-sub {
   margin-top: 8px;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
   color: #c9c9c2;
 }
@@ -3110,7 +3112,7 @@ body.teclado .menu-app {
 }
 
 .pend-texto b {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -3137,7 +3139,7 @@ body.teclado .menu-app {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -3191,7 +3193,7 @@ body.teclado .menu-app {
 }
 
 .sec.vacio-sec h2 {
-  font-size: 20px;
+  font-size: 16px;
   color: var(--text);
 }
 
@@ -3212,7 +3214,7 @@ body.teclado .menu-app {
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--line-2);
   color: #e4e4dd;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -3251,7 +3253,7 @@ body.teclado .menu-app {
 }
 
 .pend-resumen b {
-  font-size: 15px;
+  font-size: 13px;
   color: var(--pronto-text);
 }
 
@@ -3328,7 +3330,7 @@ body.teclado .menu-app {
 }
 
 .dia-cab b {
-  font-size: 15px;
+  font-size: 13px;
 }
 
 .dia-cab span {
@@ -3374,7 +3376,7 @@ body.teclado .menu-app {
 }
 
 .evento-texto b {
-  font-size: 14.5px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.25;
 }
@@ -3386,7 +3388,7 @@ body.teclado .menu-app {
 
 .evento-der {
   flex: none;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -3441,7 +3443,7 @@ body.teclado .menu-app {
 }
 
 .bar-veh-texto b {
-  font-size: 14.5px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -3460,7 +3462,7 @@ body.teclado .menu-app {
 }
 
 .sec-titulo {
-  font-size: 26px;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -3504,7 +3506,7 @@ h2.sec-sub {
 }
 
 .enviado-a {
-  font-size: 15px;
+  font-size: 13px;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -3535,7 +3537,7 @@ h2.sec-sub {
   flex-direction: column;
   gap: 12px;
   padding-left: 22px;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -3574,7 +3576,7 @@ h2.sec-sub {
   }
 
   .home-saludo h1 {
-    font-size: 30px;
+    font-size: 24px;
   }
 
   .search {
@@ -3637,7 +3639,7 @@ h2.sec-sub {
   }
 
   .veh-texto h1 {
-    font-size: 20px;
+    font-size: 16px;
   }
 
   .vehiculo .editor-cols .lista-fallas,
@@ -3679,7 +3681,7 @@ h2.sec-sub {
   }
 
   .nuevo-titulo h1 {
-    font-size: 30px;
+    font-size: 24px;
   }
 }
 
@@ -3708,7 +3710,7 @@ h2.sec-sub {
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--line);
   color: #e4e4dd;
-  font-size: 14.5px;
+  font-size: 13px;
   font-weight: 600;
   transition: transform 0.1s var(--suave);
 }
@@ -3770,7 +3772,7 @@ h2.sec-sub {
 }
 
 .cerrado-txt b {
-  font-size: 15.5px;
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -3800,13 +3802,13 @@ h2.sec-sub {
 .item-texto {
   flex: 1;
   min-width: 0;
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.35;
 }
 
 .item-precio {
   flex: none;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -3841,7 +3843,7 @@ h2.sec-sub {
   border-radius: 16px;
   background: var(--pronto-bg);
   color: var(--pronto-text);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -3875,7 +3877,7 @@ h2.sec-sub {
   padding: 4px 10px;
   border-radius: 14px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -3995,7 +3997,7 @@ body.teclado .fab {
 }
 
 .sin-cabecera .sec-tit h2 {
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.15;
@@ -4013,7 +4015,7 @@ body.teclado .fab {
 /* ---------- Diagnóstico: título grande, fecha y una lista compacta */
 
 .editor .sec-tit h2 {
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.15;
@@ -4023,12 +4025,12 @@ body.teclado .fab {
 @media (max-width: 359px) {
   .sin-cabecera .sec-tit h2,
   .editor .sec-tit h2 {
-    font-size: 24px;
+    font-size: 20px;
   }
 }
 
 .editor .sec-tit small {
-  font-size: 14px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -4092,7 +4094,7 @@ body.teclado .fab {
 
 .items.solo-lectura .item-texto {
   flex: 1 1 auto;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -4100,7 +4102,7 @@ body.teclado .fab {
 .items.solo-lectura .item-precio {
   order: 2;
   margin-left: auto;
-  font-size: 15px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -4145,7 +4147,7 @@ body.teclado .fab {
     align-items: center;
     gap: 8px;
     color: var(--muted);
-    font-size: 14.5px;
+    font-size: 13px;
     font-weight: 600;
   }
 
@@ -4444,7 +4446,7 @@ body.teclado .fab {
   }
 
   .lat-nombre {
-    font-size: 20px;
+    font-size: 16px;
     font-weight: 700;
     line-height: 1.2;
     letter-spacing: -0.01em;
@@ -4465,7 +4467,7 @@ body.teclado .fab {
     padding: 0 16px;
     border-radius: 24px;
     color: var(--text-2);
-    font-size: 15px;
+    font-size: 13px;
     font-weight: 500;
     text-align: left;
   }
@@ -4569,7 +4571,7 @@ body.teclado .fab {
   }
 
   .home-saludo h1 {
-    font-size: 40px;
+    font-size: 32px;
   }
 
   .inicio > .autos {
@@ -4654,7 +4656,7 @@ body.teclado .fab {
   }
 
   .previa-head h2 {
-    font-size: 18px;
+    font-size: 15px;
     font-weight: 600;
   }
 
@@ -4712,7 +4714,7 @@ body.teclado .fab {
   }
 
   .plate.lg {
-    font-size: 15px;
+    font-size: 13px;
   }
 
   .plate.v.lg {
@@ -4744,7 +4746,7 @@ body.teclado .fab {
   }
 
   .hoy-head h1 {
-    font-size: 40px;
+    font-size: 32px;
   }
 
   .hoy-grupos {
@@ -4854,7 +4856,7 @@ body.teclado .fab {
 }
 
 .escaner-body h1 {
-  font-size: 26px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -4898,7 +4900,7 @@ body.teclado .fab {
 .escaner-estado {
   margin-top: 14px;
   min-height: 1.45em;
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1.45;
   color: var(--muted);
 }
@@ -5022,7 +5024,7 @@ button.row-main {
   .envio-botones .btn {
     padding: 0 10px;
     gap: 7px;
-    font-size: 15.5px;
+    font-size: 14px;
   }
 
   .envio-botones .btn .icon {
@@ -5069,7 +5071,7 @@ button.row-main {
   flex: none;
   height: 48px;
   padding: 0 20px;
-  font-size: 16px;
+  font-size: 14px;
 }
 
 /* ---------- Resumen: la tarjeta del auto y el cliente */
@@ -5082,7 +5084,7 @@ button.row-main {
 }
 
 .ficha h1 {
-  font-size: 25px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -5108,7 +5110,7 @@ button.row-main {
 }
 
 .ficha-datos b {
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1.25;
   white-space: nowrap;
@@ -5139,13 +5141,13 @@ button.row-main {
 }
 
 .ficha-cli-nombre b {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .ficha-cli-nombre small {
-  font-size: 14px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -5201,7 +5203,7 @@ button.row-main {
   }
 
   .sin-cabecera.editor .sec-tit h2 {
-    font-size: 24px;
+    font-size: 20px;
   }
 }
 
@@ -5220,7 +5222,7 @@ button.row-main {
 .bar-h1 {
   flex: 1;
   min-width: 0;
-  font-size: 26px;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -5228,7 +5230,7 @@ button.row-main {
 
 .bar-nombre {
   min-width: 0;
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 700;
   overflow-wrap: anywhere;
   text-align: center;
@@ -5251,7 +5253,7 @@ button.row-main {
   border: 0;
   outline: 0;
   background: none;
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -5277,7 +5279,7 @@ button.row-main {
   height: 44px;
   padding: 0 18px;
   border-radius: 22px;
-  font-size: 15.5px;
+  font-size: 14px;
 }
 
 .auto,
@@ -5329,19 +5331,19 @@ button.row-main {
 }
 
 .auto-textos b {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.25;
 }
 
 .auto-textos span {
-  font-size: 15px;
+  font-size: 13px;
   line-height: 1.3;
   color: var(--muted);
 }
 
 .auto-textos em {
-  font-size: 14px;
+  font-size: 13px;
   font-style: normal;
   font-weight: 700;
   line-height: 1.35;
@@ -5353,7 +5355,7 @@ button.row-main {
 .auto.nueva .auto-titulo {
   flex: 1;
   min-width: 0;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -5363,7 +5365,7 @@ button.row-main {
 }
 
 .auto.nueva .auto-sub {
-  font-size: 15px;
+  font-size: 13px;
 }
 
 .auto.nueva .auto-go {
@@ -5398,14 +5400,14 @@ button.row-main {
 
 .datos-simple .field > span {
   padding-left: 4px;
-  font-size: 16px;
+  font-size: 14px;
   color: var(--text-2);
 }
 
 .datos-simple .input {
   height: 58px;
   background: var(--surface);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -5417,7 +5419,7 @@ button.row-main {
 .sheet > .btn.block {
   height: 60px;
   border-radius: 30px;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -5449,7 +5451,7 @@ button.row-main {
 }
 
 .diag-tit h1 {
-  font-size: 26px;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -5459,7 +5461,7 @@ button.row-main {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -5479,7 +5481,7 @@ button.row-main {
   height: 50px;
   padding: 0 20px;
   border-radius: 25px;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -5535,7 +5537,7 @@ button.row-main {
   resize: none;
   overflow: hidden;
   field-sizing: content;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.25;
 }
@@ -5553,7 +5555,7 @@ button.row-main {
   min-height: 30px;
   display: inline-flex;
   align-items: center;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -5584,7 +5586,7 @@ button.row-main {
   border-radius: 14px;
   background: var(--surface-3);
   color: var(--muted);
-  font-size: 17px;
+  font-size: 15px;
 }
 
 .falla-precio:focus-within {
@@ -5601,7 +5603,7 @@ button.row-main {
   background: none;
   color: var(--text);
   text-align: right;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -5639,7 +5641,7 @@ button.row-main {
   border: 0;
   outline: 0;
   background: none;
-  font-size: 17px;
+  font-size: 16px;
 }
 
 .km-fila {
@@ -5660,7 +5662,7 @@ button.row-main {
 }
 
 .km-fila span {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text-2);
 }
@@ -5674,7 +5676,7 @@ button.row-main {
   outline: 0;
   background: none;
   text-align: right;
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -5706,12 +5708,12 @@ button.row-main {
 }
 
 .diag .envio-total {
-  font-size: 17px;
+  font-size: 15px;
   color: var(--text-2);
 }
 
 .diag .envio-total b {
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
@@ -5724,13 +5726,13 @@ button.row-main {
   height: 60px;
   border-radius: 30px;
   padding: 0 12px;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 700;
 }
 
 .diag .envio-botones .btn .icon {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
 }
 
 .diag .btn-wa {
@@ -5783,7 +5785,7 @@ button.row-main {
   gap: 16px;
   padding: 0 6px;
   border-radius: 16px;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 600;
   text-align: left;
 }
@@ -5870,21 +5872,21 @@ button.row-main {
 }
 
 .arreglo-texto b {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
 .arreglo-texto small {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--c-text);
 }
 
 .arreglo-precio {
   margin-left: auto;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -5892,7 +5894,7 @@ button.row-main {
 
 .de-antes {
   margin: 20px 20px 4px;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--text-2);
 }
@@ -5907,7 +5909,7 @@ button.row-main {
   height: 52px;
   padding: 0;
   border-radius: 26px;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -5944,7 +5946,7 @@ button.row-main {
 
 .ficha-auto h1 {
   min-width: 0;
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.02em;
@@ -5954,7 +5956,7 @@ button.row-main {
 .ficha-km {
   flex: none;
   padding-right: 6px;
-  font-size: 15px;
+  font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -5964,7 +5966,7 @@ button.row-main {
   min-width: 0;
   min-height: 48px;
   text-align: left;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -5978,7 +5980,7 @@ button.row-main {
 .ficha-auto .chip-add {
   height: 46px;
   border-radius: 23px;
-  font-size: 15.5px;
+  font-size: 14px;
 }
 
 .auto-pantalla .sec-head {
@@ -5986,13 +5988,13 @@ button.row-main {
 }
 
 .auto-pantalla .sec-head h2 {
-  font-size: 22px;
+  font-size: 18px;
   letter-spacing: -0.01em;
 }
 
 .pend-chico {
   min-height: 48px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -6012,7 +6014,7 @@ button.row-main {
 .cliente-nombre {
   margin: 14px 16px 0;
   text-align: center;
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -6032,7 +6034,7 @@ button.row-main {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -6074,7 +6076,7 @@ button.row-main {
   border-radius: 22px;
   outline: 1.5px dashed rgba(255, 255, 255, 0.2);
   outline-offset: -1.5px;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -6094,7 +6096,7 @@ button.row-main {
   align-items: center;
   gap: 16px;
   padding: 10px 18px;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 600;
   text-align: left;
 }
@@ -6119,7 +6121,7 @@ button.row-main {
 }
 
 .fila-taller-texto small {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--muted);
   overflow: hidden;
@@ -6192,7 +6194,7 @@ button.row-main {
   }
 
   .vehiculos > .search input {
-    font-size: 18px;
+    font-size: 16px;
   }
 
   .marcas {
@@ -6233,11 +6235,11 @@ button.row-main {
   }
 
   .diag-tit h1 {
-    font-size: 22px;
+    font-size: 18px;
   }
 
   .diag .envio-botones .btn {
-    font-size: 16px;
+    font-size: 14px;
   }
 
   .arreglo-tilde {
@@ -6326,7 +6328,7 @@ button.row-main {
   }
 
   .bar-h1 {
-    font-size: 34px;
+    font-size: 26px;
   }
 }
 
@@ -6376,13 +6378,13 @@ button.row-main {
 }
 
 .paso-texto b {
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1.25;
 }
 
 .paso-texto small {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -6402,7 +6404,7 @@ button.row-main {
 .auto-pantalla > .bottombar .btn {
   height: 60px;
   border-radius: 30px;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -6412,7 +6414,7 @@ button.row-main {
 
 .grupo-tit {
   margin: 14px 20px 4px;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--text-2);
 }
@@ -6442,7 +6444,7 @@ button.row-main {
 }
 
 .falla.leida b {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -6459,7 +6461,7 @@ button.row-main {
 }
 
 .km-fila b {
-  font-size: 19px;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -6503,7 +6505,7 @@ body:has(.screen.diag > .bottombar) .snack {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--text-2);
   white-space: nowrap;
@@ -6534,7 +6536,7 @@ body:has(.screen.diag > .bottombar) .snack {
 
 .hc-fecha {
   min-width: 90px;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-2);
   white-space: nowrap;
@@ -6586,7 +6588,7 @@ body:has(.screen.diag > .bottombar) .snack {
 .hc-que {
   min-width: 0;
   padding-left: 4px;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.3;
   white-space: nowrap;
@@ -6616,12 +6618,12 @@ body:has(.screen.diag > .bottombar) .snack {
 
   .hc-fecha {
     min-width: 0;
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .hc-que {
     padding-left: 2px;
-    font-size: 16px;
+    font-size: 14px;
   }
 
   .hc-fila > .icon {
@@ -6667,7 +6669,7 @@ body:has(.screen.diag > .bottombar) .snack {
 .visita-fila > span {
   flex: 1;
   min-width: 0;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -6675,7 +6677,7 @@ body:has(.screen.diag > .bottombar) .snack {
 
 .visita-fila > b {
   flex: none;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -6683,7 +6685,7 @@ body:has(.screen.diag > .bottombar) .snack {
 
 .visita-fila > small {
   flex: none;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--c-text);
 }
@@ -6694,12 +6696,12 @@ body:has(.screen.diag > .bottombar) .snack {
 }
 
 .visita-total span {
-  font-size: 17px;
+  font-size: 15px;
   color: var(--text-2);
 }
 
 .visita-total b {
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -6736,19 +6738,19 @@ body:has(.screen.diag > .bottombar) .snack {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
 }
 
 .visita-diag small {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--muted);
 }
 
 .visita-diag > b {
   flex: none;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -6781,5 +6783,1002 @@ body:has(.screen.diag > .bottombar) .snack {
 
   .visita-diag:hover {
     background: var(--surface-2);
+  }
+}
+
+/* ==========================================================================
+   Diseño nuevo (sistema de diseño de Gianre): todo lo que sigue gana sobre lo de arriba
+   ========================================================================== */
+
+/* ---------- Patente chica: a la derecha de la lista y debajo del nombre del auto */
+.plate.chica { font-size: 3.8px; }
+.plate.v.chica { font-size: 2.95px; }
+
+/* ---------- Lista de autos: logo protagonista, textos, patente chica */
+.auto {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 68px;
+  padding: 10px 14px 10px 12px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: none;
+  grid-template-columns: none;
+  grid-template-areas: none;
+}
+
+.auto:active {
+  background: var(--surface);
+  transform: scale(0.97);
+}
+
+@media (hover: hover) {
+  .auto:hover {
+    background: #333333;
+  }
+}
+
+.auto-logo {
+  flex: none;
+  width: 48px;
+  display: flex;
+  justify-content: center;
+}
+
+.auto-logo .logo-marca {
+  width: 40px;
+  height: 40px;
+}
+
+.inicial {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.auto .auto-textos {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.auto .auto-textos b {
+  font-size: 15px;
+  line-height: 1.25;
+  font-weight: 600;
+}
+
+.auto .auto-textos > span {
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+/* El aviso: lo único que se marca en la lista. Texto siempre oscuro. */
+.auto .auto-textos em,
+.aviso-chico {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 3px 11px;
+  border-radius: 12px;
+  background: var(--text-2);
+  color: var(--tinta);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.auto .auto-textos em[data-aviso='enviar'],
+.aviso-chico[data-aviso='enviar'] {
+  background: var(--accent);
+}
+
+.auto > .plate {
+  flex: none;
+}
+
+.autos {
+  gap: 10px;
+}
+
+/* ---------- Inicio sin autos: el texto al medio y el botón abajo */
+.vehiculos .empty {
+  min-height: calc(100dvh - 240px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vehiculos .empty h3 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* ---------- Botón que flota: amarillo, abajo a la derecha */
+.fab {
+  width: 58px;
+  height: 58px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+}
+
+/* ---------- Botones: letra más firme; el gris va sin borde */
+.btn {
+  font-weight: 700;
+}
+
+.btn-ghost {
+  box-shadow: none;
+}
+
+.btn-gris {
+  background: var(--surface);
+}
+
+.bottombar.columna {
+  flex-direction: column;
+}
+
+/* ---------- Cabecera de un auto: volver, nombre con la patente chica debajo, y lo de la derecha */
+.cab-auto {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: calc(18px + env(safe-area-inset-top)) 16px 0;
+}
+
+.cab-textos {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.cab-nombre {
+  max-width: 100%;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.25;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+h1.cab-nombre {
+  font-size: 18px;
+}
+
+.cab-patente {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cab-km {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.cab-abajo {
+  padding: 10px 16px 0;
+}
+
+.cab-estado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Dónde estás: el único lugar con celeste */
+.pildora {
+  flex: none;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px 0 11px;
+  border-radius: 20px;
+  background: var(--cian);
+  color: var(--tinta);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pildora .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- Los cinco pasos del diagnóstico */
+.pasos-diag {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 18px 16px 0;
+  list-style: none;
+}
+
+.pasos-diag li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* La línea va por debajo de los círculos y se pinta de amarillo hasta el paso actual */
+.pasos-diag li + li::before {
+  content: '';
+  position: absolute;
+  left: -50%;
+  right: 50%;
+  top: 14px;
+  height: 4px;
+  background: var(--surface-3);
+}
+
+.pasos-diag li.hecho + li::before,
+.pasos-diag li.hecho::before {
+  background: var(--accent);
+}
+
+.paso-circulo {
+  position: relative;
+  z-index: 1;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  transition: background-color 0.24s var(--suave), color 0.24s var(--suave);
+}
+
+.paso-circulo .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.pasos-diag li.hecho .paso-circulo {
+  color: var(--accent);
+}
+
+.pasos-diag li.aca {
+  color: var(--text);
+  font-weight: 800;
+}
+
+.pasos-diag li.aca .paso-circulo {
+  background: var(--accent);
+  color: var(--tinta);
+}
+
+/* ---------- Pasos 1 y 2 */
+.paso-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px 16px 0;
+}
+
+.paso-patente {
+  display: flex;
+  justify-content: center;
+}
+
+.plate.del-paso {
+  font-size: 11.6px;
+}
+
+.plate.v.del-paso {
+  font-size: 9px;
+}
+
+/* El botón de cada paso va abajo de todo */
+.paso-form {
+  min-height: calc(100dvh - 150px - env(safe-area-inset-top));
+}
+
+.paso-form > .bottombar {
+  margin: auto -16px 0;
+}
+
+.elegir-cliente {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.elegir-cliente:empty {
+  display: none;
+}
+
+.cual-tit {
+  margin: 4px 4px 0;
+  font-size: 17px;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+.persona {
+  width: 100%;
+  min-height: 66px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px 12px 14px;
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  transition: box-shadow 0.24s var(--suave), transform 0.12s var(--suave);
+}
+
+.persona:active {
+  transform: scale(0.97);
+}
+
+.persona[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+
+.persona-otra {
+  min-height: 50px;
+  padding: 8px 16px 8px 14px;
+}
+
+.persona .inicial {
+  width: 42px;
+  height: 42px;
+}
+
+.inicial.chica,
+.persona .inicial.chica {
+  width: 36px;
+  height: 36px;
+}
+
+.inicial .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.persona-textos {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.persona-textos b {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.persona-textos span {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.persona-marca {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 2.5px solid var(--faint);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.persona[aria-pressed='true'] .persona-marca {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--tinta);
+  animation: salto 0.28s var(--suave);
+}
+
+.persona-marca .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.btn[disabled] {
+  background: var(--surface-3);
+  color: var(--muted);
+}
+
+/* ---------- Paso 3: el ícono del estado y el precio que se pliega en buen estado */
+.falla-punto .icon {
+  width: 28px;
+  height: 28px;
+}
+
+.falla[data-estado='urgente'] .falla-punto,
+.resumen-falla[data-estado='urgente'] .resumen-estado { color: var(--urgente); }
+.falla[data-estado='pronto'] .falla-punto,
+.resumen-falla[data-estado='pronto'] .resumen-estado { color: var(--pronto); }
+.falla[data-estado='bien'] .falla-punto,
+.resumen-falla[data-estado='bien'] .resumen-estado { color: var(--bien); }
+
+.falla-punto.tap .icon {
+  animation: salto 0.28s var(--suave);
+}
+
+.falla-precio {
+  transition: width 0.26s var(--suave), opacity 0.18s linear, padding 0.26s var(--suave);
+}
+
+.falla-precio.plegado {
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* ---------- Paso 4: los kilómetros */
+.km-grande {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding: 80px 16px 0;
+}
+
+.km-pregunta {
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.km-caja {
+  width: 100%;
+  height: 84px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 20px;
+  border-radius: 28px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+
+.km-numero {
+  width: 190px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: right;
+  font-size: 38px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.km-caja > span {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* ---------- Paso 5: el resumen */
+.tarjeta {
+  border-radius: 22px;
+  background: var(--surface);
+}
+
+.resumen {
+  margin: 12px 16px 0;
+  padding: 4px 18px;
+}
+
+.paso-enviar .resumen:first-of-type {
+  margin-top: 22px;
+}
+
+.resumen-falla {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  border-bottom: 1px solid var(--line-2);
+  font-size: 15px;
+}
+
+.resumen-falla b {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.resumen-falla > span:last-child:not(.resumen-estado) {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.resumen-estado .icon {
+  width: 23px;
+  height: 23px;
+}
+
+.resumen-total,
+.resumen-dato {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+}
+
+.resumen-total span,
+.resumen-dato span {
+  font-size: 15px;
+  color: var(--text-2);
+}
+
+.resumen-total b {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.resumen-dato {
+  min-height: 46px;
+}
+
+.resumen-dato b {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.resumen-dato + .resumen-dato {
+  border-top: 1px solid var(--line-2);
+}
+
+/* ---------- Enviado: a quién se le mandó */
+.exito {
+  min-height: calc(100dvh - 260px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.exito-aro {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--tinta);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: aparece 0.36s var(--suave) both;
+}
+
+.exito-aro .icon {
+  width: 56px;
+  height: 56px;
+}
+
+.exito h1 {
+  margin-top: 22px;
+  font-size: 26px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  animation: sube 0.32s 0.18s var(--suave) both;
+}
+
+.exito p {
+  margin-top: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-2);
+  animation: sube 0.32s 0.24s var(--suave) both;
+}
+
+/* ---------- Pantalla del auto: el cliente y las dos partes del trabajo */
+.faltan-datos {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px 0;
+}
+
+.cliente-del-auto {
+  margin: 18px 16px 0;
+  padding: 4px 18px;
+}
+
+.cliente-fila {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text);
+  text-align: left;
+}
+
+.cliente-fila .inicial {
+  width: 38px;
+  height: 38px;
+}
+
+.cliente-fila b {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cliente-fila > span:not(.inicial) {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cliente-fila > .icon,
+.paso > .icon {
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+}
+
+.pasos {
+  margin: 12px 16px 0;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.paso {
+  min-height: 68px;
+  gap: 16px;
+  padding: 0 16px 0 14px;
+}
+
+.paso-icono {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--surface-3);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.paso-icono .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.paso-texto b {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.paso-texto small {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.paso-texto .aviso-chico {
+  margin-top: 3px;
+}
+
+/* ---------- Cliente: su inicial, sus contactos en gris y sus autos */
+.cliente-cabeza {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 22px 16px 0;
+}
+
+.inicial.grande {
+  width: 64px;
+  height: 64px;
+  font-size: 26px;
+}
+
+.ficha-cliente .cliente-nombre {
+  margin-top: 12px;
+  font-size: 22px;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+
+.cliente-acciones {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  padding-top: 18px;
+}
+
+.accion-circulo,
+.accion.wa .accion-circulo {
+  width: 54px;
+  height: 54px;
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.accion-circulo .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.ficha-cliente .autos {
+  padding: 24px 16px 40px;
+}
+
+.auto-con-mas {
+  position: relative;
+}
+
+.auto-con-mas > .auto {
+  padding-right: 60px;
+}
+
+.auto-mas {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 48px;
+  height: 52px;
+  margin-top: -26px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+}
+
+.agregar-raya {
+  min-height: 52px;
+  border-radius: 22px;
+  border: 2px dashed #808080;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* ---------- Cargando: bloques grises y un reflejo leve que pasa de izquierda a derecha */
+.carga {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--bg);
+}
+
+.carga::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: color-dodge;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.26) 50%, rgba(255, 255, 255, 0) 70%);
+  transform: translateX(-100%);
+  animation: reflejo 1.8s var(--pareja) infinite;
+}
+
+.bloque {
+  display: block;
+  flex: none;
+  background: var(--surface-3);
+}
+
+.carga-buscador {
+  display: block;
+  height: 50px;
+  margin: 18px 16px 0;
+  border-radius: 25px;
+  background: var(--surface);
+}
+
+.carga-marcas {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px 0;
+  overflow: hidden;
+}
+
+.carga-marcas .bloque {
+  background: var(--surface);
+}
+
+.carga .autos {
+  padding: 14px 16px 0;
+}
+
+.carga-fila {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 68px;
+  padding: 10px 14px 10px 16px;
+  border-radius: 22px;
+  background: var(--surface);
+}
+
+.carga-textos {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+/* ---------- Movimiento: corto y suave */
+.sube {
+  animation: sube 0.32s var(--suave) both;
+}
+
+@keyframes sube {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes aparece {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes salto {
+  from { transform: scale(0.7); }
+  60% { transform: scale(1.08); }
+  to { transform: none; }
+}
+
+@keyframes reflejo {
+  0% { transform: translateX(-100%); }
+  70%, 100% { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sube,
+  .exito-aro,
+  .exito h1,
+  .exito p,
+  .persona-marca,
+  .falla-punto.tap .icon {
+    animation: none !important;
+  }
+
+  .carga::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* Botones de abajo: en columna ocupan el ancho; Enviar se estira al lado de "···" */
+.bottombar.columna > .btn {
+  flex: none;
+  width: 100%;
+}
+
+.bottombar > .envio-botones {
+  flex: 1;
+  display: flex;
+  gap: 10px;
+}
+
+.bottombar > .envio-botones > .btn {
+  flex: 1;
+}
+
+/* En los pasos y en Enviado los botones van solos abajo, con su margen */
+.diag > .bottombar:not(:has(> .envio)) {
+  padding: 22px 16px calc(16px + env(safe-area-inset-bottom));
+}
+
+/* Paso 3: el total y Continuar, sin tarjeta */
+.en-pasos > .bottombar .envio {
+  background: linear-gradient(to top, var(--bg) 78%, transparent);
+  box-shadow: none;
+}
+
+/* Si no entra, el aviso se corta con "…" y no se mete debajo de la patente */
+.aviso-chico,
+.auto .auto-textos em {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* "Enviado el 3 dic": la tilde al lado del texto */
+.cab-estado .enviado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.cab-estado .enviado .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--bien);
+}
+
+/* La tarjeta de abajo (total y enviar), en el gris de las tarjetas */
+.diag > .bottombar .envio {
+  background: var(--surface);
+}
+
+/* Celular chico: logo y patente un poco más chicos, así el aviso entra entero */
+@media (max-width: 359px) {
+  .auto {
+    gap: 10px;
+    padding-left: 10px;
+  }
+
+  .auto-logo {
+    width: 36px;
+  }
+
+  .auto-logo .logo-marca,
+  .auto-logo .inicial {
+    width: 32px;
+    height: 32px;
+  }
+
+  .plate.chica {
+    font-size: 3.2px;
+  }
+
+  .plate.v.chica {
+    font-size: 2.5px;
+  }
+
+  .auto .auto-textos em {
+    padding: 3px 9px;
+    font-size: 11px;
   }
 }

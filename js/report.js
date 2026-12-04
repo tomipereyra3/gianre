@@ -461,7 +461,7 @@ function bloquePendientes(ctx, { ancho: an, k, items }) {
   const fs = 11.5 * k;
   const lh = 15 * k;
   const filas = items.map((it) => {
-    const precio = it.precio ? fmtPrecio(it.precio) : '';
+    const precio = it.precio && it.estado !== 'bien' ? fmtPrecio(it.precio) : '';
     const wp = precio ? ancho(ctx, precio, f(600, fs)) + 12 * k : 0;
     ctx.font = f(500, fs);
     return { it, precio, lineas: wrap(ctx, it.texto.trim(), an - 2 * pad - 14 * k - wp) };
@@ -763,7 +763,7 @@ function disposicion(ctx, p, datos, d, conPaginas = false) {
     g.etiqueta = etiqueta;
     entradas.push(etiqueta);
     for (const it of g.items) {
-      const precio = p.precios && it.precio ? fmtPrecio(it.precio) : '';
+      const precio = p.precios && it.precio && it.estado !== 'bien' ? fmtPrecio(it.precio) : '';
       const wPrecio = precio ? ancho(ctx, precio, f(700, d.texto)) + 24 : 0;
       ctx.font = f(500, d.texto);
       const lineas = wrap(ctx, it.texto.trim(), W - indent - wPrecio);
@@ -1048,7 +1048,7 @@ export function dibujarPDF(datos) {
     const s = PRIO[it.estado];
     pildora(ctx, colPrio, y + 12.5, s, s.label, 8.5);
     lineas.forEach((l, i) => texto(ctx, l, colDet, y + 14 + i * lh, f(500, 12), C.texto));
-    if (p.precios && it.precio) texto(ctx, fmtPrecio(it.precio), A4.w - M - 14, y + 14, f(700, 12), C.texto, 'right');
+    if (p.precios && it.precio && it.estado !== 'bien') texto(ctx, fmtPrecio(it.precio), A4.w - M - 14, y + 14, f(700, 12), C.texto, 'right');
     y += alto;
     ctx.fillStyle = C.linea;
     ctx.fillRect(M, y - 0.75, an, 0.75);
@@ -1067,7 +1067,7 @@ export function dibujarPDF(datos) {
     if (it.resultadoFecha) texto(ctx, fechaCorta(it.resultadoFecha), colFecha, y + 15, f(500, 10.5), C.gris);
     lineas.forEach((l, i) => texto(ctx, l, colDet, y + 14 + i * lh, f(600, 12), C.texto));
     if (km) texto(ctx, km, colDet, y + 14 + lineas.length * lh + 1, f(500, 9.5), C.suave);
-    if (p.precios && it.precio) texto(ctx, fmtPrecio(it.precio), A4.w - M - 14, y + 14, f(700, 12), C.texto, 'right');
+    if (p.precios && it.precio && it.estado !== 'bien') texto(ctx, fmtPrecio(it.precio), A4.w - M - 14, y + 14, f(700, 12), C.texto, 'right');
     y += alto;
     ctx.fillStyle = C.linea;
     ctx.fillRect(M, y - 0.75, an, 0.75);
@@ -1350,7 +1350,7 @@ export function dibujarRemito(datos) {
       if (bn && it.estado !== 'urgente') punto(ctx, x0 + 18 + 4.5, my, 3, '#FFFFFF');
       texto(ctx, s.label, x0 + 35, my, f(700, 15), bn ? RT.tinta : s.texto, 'left', 0, 'middle');
       lineas.forEach((l, j) => texto(ctx, l, colDet + 16, my + (j - (lineas.length - 1) / 2) * 19.5, f(500, 16), RT.tinta, 'left', 0, 'middle'));
-      if (p.precios && it.precio) justo(fmtPrecio(it.precio), x1 - 18, my, 108, 700, 16, RT.tinta, 'right');
+      if (p.precios && it.precio && it.estado !== 'bien') justo(fmtPrecio(it.precio), x1 - 18, my, 108, 700, 16, RT.tinta, 'right');
       y += alto;
       if (y < finFilas - 2) raya(x0, y, x1, y, 1, RT.linea);
     }
