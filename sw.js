@@ -1,5 +1,5 @@
 // Funciona sin señal: primero la red, si no hay, lo guardado.
-const CACHE = 'gianre-v45';
+const CACHE = 'gianre-v46';
 // Solo se borra lo guardado por esta app (la versión 2 de prueba usa otro nombre).
 const MIAS = /^gianre-v\d+$/;
 const BASE = [
@@ -8,6 +8,7 @@ const BASE = [
   './styles.css',
   './js/app.js',
   './js/store.js',
+  './js/marcas.js',
   './js/ui.js',
   './js/report.js',
   './js/sync.js',

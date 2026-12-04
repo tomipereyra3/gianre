@@ -104,6 +104,19 @@ const PATHS = {
 };
 
 const NS = 'http://www.w3.org/2000/svg';
+// Logo de una marca de autos, en un solo color. Sin logo no se dibuja nada.
+export function logoMarca(d) {
+  if (!d) return null;
+  const s = document.createElementNS(NS, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('class', 'logo-marca');
+  s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(NS, 'path');
+  p.setAttribute('d', d);
+  s.append(p);
+  return s;
+}
+
 export function icon(name) {
   const s = document.createElementNS(NS, 'svg');
   s.setAttribute('viewBox', '0 0 24 24');

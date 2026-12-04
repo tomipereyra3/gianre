@@ -1,5 +1,5 @@
 import * as S from './store.js';
-import { h, fill, icon, plate, avatar, field, input, autosize, snack, cerrarSnackViejo } from './ui.js';
+import { h, fill, icon, logoMarca, plate, avatar, field, input, autosize, snack, cerrarSnackViejo } from './ui.js';
 import { dibujarImagenes, dibujarRemito, archivoPNG, archivoPDF, FUENTES } from './report.js';
 import * as Sync from './sync.js';
 import { iniciarClarity } from './clarity.js';
@@ -376,7 +376,7 @@ function filaAuto(a, c, { onclick, cls = '' } = {}) {
     h(
       'span',
       { class: 'auto-textos' },
-      h('b', null, modelo || c?.nombre || 'Sin datos'),
+      h('b', null, logoMarca(S.logoDe(S.marcaDe(a))), modelo || c?.nombre || 'Sin datos'),
       modelo && c?.nombre ? h('span', null, c.nombre) : null,
       falta ? h('em', { 'data-falta': falta.clave }, falta.texto) : null,
     ),
@@ -1171,6 +1171,7 @@ function filtroMarcas(autos, alCambiar) {
           alCambiar();
         },
       },
+      logoMarca(S.logoDe(m)),
       label,
     );
   const marcar = () => {

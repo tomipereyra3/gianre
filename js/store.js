@@ -1,5 +1,7 @@
 // Datos: se guardan en el dispositivo (funciona sin señal) y se sincronizan con la nube.
 
+import { MARCAS } from './marcas.js';
+
 const KEY = 'gianre:v1';
 let olvidado = false; // se cerró la sesión: ya no se guarda nada acá
 
@@ -543,56 +545,91 @@ export function separarAuto(texto) {
   return { modelo: m[1], anio: m[2] };
 }
 
-// La marca es la primera palabra de "marca y modelo" (con los nombres de dos palabras y apodos comunes).
-const MARCAS = {
-  __proto__: null,
-  vw: 'Volkswagen',
-  volkswagen: 'Volkswagen',
-  chevy: 'Chevrolet',
-  chevrolet: 'Chevrolet',
-  mercedes: 'Mercedes-Benz',
-  'mercedes-benz': 'Mercedes-Benz',
-  mb: 'Mercedes-Benz',
-  citroen: 'Citroën',
-  'land rover': 'Land Rover',
-  'alfa romeo': 'Alfa Romeo',
-  'great wall': 'Great Wall',
-  peugot: 'Peugeot',
-  peugueot: 'Peugeot',
-  renaul: 'Renault',
-  chevrole: 'Chevrolet',
-  volswagen: 'Volkswagen',
-  volskwagen: 'Volkswagen',
-  wolkswagen: 'Volkswagen',
-};
-// Muchos escriben solo el modelo ("Gol Trend"): la marca se sabe igual.
-const MODELOS = {
-  Volkswagen: 'gol trend voyage suran fox amarok vento bora polo virtus t-cross nivus taos saveiro tiguan up passat golf',
-  Fiat: 'cronos palio siena uno punto argo toro strada mobi fiorino ducato idea stilo pulse qubo linea',
-  Chevrolet: 'corsa onix prisma cruze spin tracker agile aveo celta astra vectra meriva zafira s10 classic cobalt captiva',
-  Ford: 'fiesta focus ka ecosport ranger mondeo kuga escort falcon transit territory maverick',
-  Renault: 'clio kangoo sandero logan duster megane fluence symbol captur oroch kwid stepway alaskan trafic master',
-  Peugeot: '106 206 207 208 301 306 307 308 405 408 504 505 2008 3008 5008 partner boxer expert',
-  Citroën: 'c3 c4 c5 berlingo xsara picasso jumper jumpy aircross c-elysee',
-  Toyota: 'corolla hilux etios yaris sw4 rav4 camry',
-  Honda: 'civic fit city accord hr-v cr-v hrv crv',
-  Nissan: 'versa march sentra tiida frontier kicks note x-trail',
-  Jeep: 'renegade compass cherokee wrangler',
-  Suzuki: 'swift vitara jimny',
-  Hyundai: 'tucson creta i10 i20 i30 santa-fe h1',
-  Kia: 'sportage cerato picanto rio sorento',
-};
-for (const [marca, modelos] of Object.entries(MODELOS)) for (const m of modelos.split(' ')) MARCAS[m] ||= marca;
+// La marca se sabe por su nombre, por cómo le dicen ("vw", "reno", "chevy") o por el modelo ("Gol Trend").
+const palabrasDe = (t) => fold(t).replace(/[^a-z0-9-]+/g, ' ').trim().split(' ').filter(Boolean);
+const POR_NOMBRE = new Map();
+const POR_MODELO = new Map();
+for (const m of MARCAS) {
+  const guardar = (donde, t) => {
+    const k = palabrasDe(t).join(' ');
+    if (k && !donde.has(k)) donde.set(k, m.nombre);
+  };
+  guardar(POR_NOMBRE, m.nombre);
+  for (const t of m.otros.split(',')) guardar(POR_NOMBRE, t);
+  for (const t of m.modelos.split(',')) guardar(POR_MODELO, t);
+}
+
+export const logoDe = (marca) => MARCAS.find((m) => m.nombre === marca)?.logo || '';
+
+// De 3 palabras a 1 y de izquierda a derecha: "land rover" gana sobre "land".
+function buscarEn(donde, palabras) {
+  for (let i = 0; i < palabras.length; i++)
+    for (let n = Math.min(3, palabras.length - i); n; n--) {
+      const marca = donde.get(palabras.slice(i, i + n).join(' '));
+      if (marca) return { marca, i, n };
+    }
+  return null;
+}
+
+// Cuántas letras hay que cambiar para ir de una palabra a la otra (dos dadas vuelta cuentan una).
+function distancia(a, b) {
+  let ayer = [];
+  let fila = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const sig = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const igual = a[i - 1] === b[j - 1] ? 0 : 1;
+      sig[j] = Math.min(fila[j] + 1, sig[j - 1] + 1, fila[j - 1] + igual);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) sig[j] = Math.min(sig[j], ayer[j - 2] + 1);
+    }
+    ayer = fila;
+    fila = sig;
+  }
+  return fila[b.length];
+}
+
+// Un nombre mal escrito ("Volksvagen", "Reanult"): solo palabras largas y muy parecidas.
+function parecida(p) {
+  if (p.length < 5) return '';
+  let mejor = '';
+  let menos = p.length >= 8 ? 2 : 1;
+  for (const [k, marca] of POR_NOMBRE) {
+    if (k.length < 5 || k.includes(' ') || Math.abs(k.length - p.length) > menos) continue;
+    const d = distancia(p, k);
+    if (d <= menos && (!mejor || d < menos)) {
+      mejor = marca;
+      menos = d;
+    }
+  }
+  return mejor;
+}
+
+// Los BMW se nombran por número: 118, 320i, 530d.
+const esBMW = (p) => /^[1-7](16|18|20|23|25|28|30|35|40|45|50)[id]$/.test(p);
+
+function reconocer(palabras) {
+  const r = buscarEn(POR_NOMBRE, palabras.slice(0, 4)) || buscarEn(POR_MODELO, palabras);
+  if (r) return r;
+  if (palabras.some(esBMW)) return { marca: 'BMW', i: 0, n: 0 };
+  const marca = parecida(palabras[0] || '');
+  return marca ? { marca, i: 0, n: 1 } : null;
+}
 
 export function marcaDe(a) {
-  const palabras = fold(a?.modelo).split(/\s+/).filter(Boolean);
+  const palabras = palabrasDe(a?.modelo);
   if (!palabras.length) return '';
-  const dos = palabras.slice(0, 2).join(' ');
-  if (MARCAS[dos]) return MARCAS[dos];
-  if (palabras[0] === 'mercedes' && palabras[1] === 'benz') return 'Mercedes-Benz';
-  if (Object.hasOwn(MARCAS, palabras[0])) return MARCAS[palabras[0]];
+  const r = reconocer(palabras);
+  if (r) return r.marca;
   const p = palabras[0];
   return p.length <= 3 ? p.toUpperCase() : p.charAt(0).toUpperCase() + p.slice(1);
+}
+
+// "vw gol" encuentra "Volkswagen Gol Trend" y "Gol Trend": la marca da igual cómo se escriba.
+function coincideAuto(a, palabras) {
+  const r = buscarEn(POR_NOMBRE, palabras);
+  if (!r || r.marca !== marcaDe(a)) return false;
+  const modelo = palabrasDe(nombreAuto(a)).join(' ');
+  return palabras.every((p, k) => (k >= r.i && k < r.i + r.n) || modelo.includes(p));
 }
 
 // Lo que hay que resolver de un diagnóstico (lo que está en buen estado no lleva trabajo).
@@ -675,6 +712,7 @@ export function buscarAutos(q = '', { orden = 'reciente' } = {}) {
   const t = fold(q);
   const qp = normPatente(q);
   const qd = q.replace(/\D/g, '');
+  const palabras = palabrasDe(q);
   return db.autos
     .map((a) => ({ a, c: getCliente(a.clienteId), t: ultimaActividad(a) }))
     .filter(
@@ -682,6 +720,7 @@ export function buscarAutos(q = '', { orden = 'reciente' } = {}) {
         !t ||
         (qp && a.patente.includes(qp)) ||
         fold(a.modelo).includes(t) ||
+        coincideAuto(a, palabras) ||
         (c && fold(c.nombre).includes(t)) ||
         (c && t.includes('@') && fold(c.email).includes(t)) ||
         (c && qd.length >= 4 && (c.telefono || '').replace(/\D/g, '').includes(qd)),

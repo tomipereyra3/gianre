@@ -5313,6 +5313,21 @@ button.row-main {
   text-overflow: ellipsis;
 }
 
+/* Logo de la marca: toma el color del texto */
+.logo-marca {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.auto-textos .logo-marca {
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  vertical-align: -2px;
+}
+
 .auto-textos b {
   font-size: 17px;
   font-weight: 600;
