@@ -8214,3 +8214,9 @@ textarea.input {
 .agregar-raya {
   border-color: #626870;
 }
+
+/* ---------- Nada se aplasta: si lo de una hoja no entra en la pantalla, la hoja se desliza.
+   Todas las hojas salen de hoja() con la clase .sheet; sus botones, campos y títulos guardan su alto. */
+.sheet > * {
+  flex-shrink: 0;
+}
