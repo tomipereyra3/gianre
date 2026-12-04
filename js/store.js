@@ -507,6 +507,9 @@ export const fmtPrecio = (n) => `$\u00a0${Math.round(Number(n) || 0).toLocaleStr
 export const suma = (items) => items.reduce((s, i) => s + (i.estado === 'bien' ? 0 : Number(i.precio) || 0), 0);
 export const conPrecio = (items) => items.some((i) => Number(i.precio) > 0);
 
+// El total de un diagnóstico: las fallas más la mano de obra (un solo renglón por diagnóstico).
+export const totalDiag = (d) => suma(d.items.filter((i) => i.texto.trim())) + (Number(d.manoObra) || 0);
+
 // ---------- Consultas
 
 export const getAuto = (id) => db.autos.find((a) => a.id === id);
@@ -803,7 +806,7 @@ export function numerarRemito(d, numero) {
 }
 
 export function nuevoDiag(autoId) {
-  const d = { id: uid(), autoId, fecha: Date.now(), km: null, items: [], nota: '', enviado: null };
+  const d = { id: uid(), autoId, fecha: Date.now(), km: null, items: [], manoObra: null, nota: '', enviado: null };
   db.diagnosticos.push(d);
   save();
   return d;

@@ -259,7 +259,7 @@ function pintarLateral(visible) {
         'div',
         { class: 'lat-pie' },
         estadoNube(),
-        h('button', { class: 'btn btn-gris btn-sm block', type: 'button', onclick: sumarMecanico }, icon('qr'), 'Sumar un mecánico'),
+        h('button', { class: 'btn btn-gris btn-sm block', type: 'button', onclick: sumarMecanico }, icon('qr'), 'Sumar otro dispositivo'),
       ),
     );
     app.before(lateral);
@@ -1031,7 +1031,7 @@ function dibujarQR(qrcode, texto) {
 // El QR del taller: no vence y sirve para todo el equipo. Solo lo ve el dueño.
 function sumarMecanico() {
   const cuerpo = h('div', { class: 'vincular' }, h('p', { class: 'hint' }, 'Preparando el QR…'));
-  hoja('Sumar un mecánico', [cuerpo]).classList.add('centrada');
+  hoja('Nuevo dispositivo', [cuerpo]).classList.add('centrada');
   Promise.all([Sync.codigoEquipo(), cargarQR()])
     .then(([codigo, qrcode]) => {
       const link = `${location.origin}${location.pathname}#/unirse/${codigo}`;
@@ -1317,7 +1317,14 @@ function vehiculos() {
       'header',
       { class: 'home-head' },
       h('img', { class: 'home-logo', src: 'logo-gianre.svg', alt: 'Gianre hnos', width: '150', height: '33' }),
-      iconBtn('settings', 'Taller', () => go('/ajustes'), 'solo-celu'),
+      h(
+        'div',
+        { class: 'home-acciones' },
+        esCelular() && !instalada()
+          ? h('button', { class: 'btn-instalar solo-celu', type: 'button', onclick: instalar }, icon('download'), 'Instalar app')
+          : null,
+        iconBtn('settings', 'Taller', () => go('/ajustes'), 'solo-celu'),
+      ),
     ),
     avisoCuenta() || avisoAvisos(),
     h(
@@ -1399,9 +1406,7 @@ function nuevo() {
   function pasoAuto(conTeclado) {
     const pat = input({ value: datos.patente, autocapitalize: 'characters', maxlength: '10', placeholder: 'AB 123 CD', enterkeyhint: 'next', 'aria-label': 'Patente' });
     const mod = input({ value: datos.auto, autocapitalize: 'words', enterkeyhint: 'next', 'aria-label': 'Auto' });
-    const vista = h('div', { class: 'paso-patente', 'aria-hidden': 'true' });
     const pintarVista = () => {
-      fill(vista, plate(S.normPatente(pat.value), 'del-paso'));
       mod.placeholder = `Fiat Cronos ${S.anioPorPatente(pat.value) || 2020}`;
     };
     pat.addEventListener('input', () => {
@@ -1443,7 +1448,6 @@ function nuevo() {
       h(
         'form',
         { class: 'paso-form sube', novalidate: true, onsubmit: (e) => (e.preventDefault(), seguir()) },
-        vista,
         h('div', { class: 'fields' }, field('Patente', pat), field('Auto', mod)),
         h('div', { class: 'bottombar' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Continuar')),
       ),
@@ -1607,8 +1611,7 @@ function masOpciones(opciones) {
   ).classList.add('sin-titulo');
 }
 
-// Por WhatsApp va el remito en PDF; si prefieren, la imagen cuadrada.
-const opcionImagen = (d) => ({ icono: 'image', texto: 'Enviar como imagen', directo: true, hacer: () => enviar(d, 'png') });
+// Por WhatsApp va el remito en PDF.
 const opcionMail = (d) => ({ icono: 'mail', texto: 'Enviar por mail', hacer: () => enviarPorEmail(d) });
 const opcionImprimir = (d) => ({
   icono: 'imprimir',
@@ -1859,26 +1862,50 @@ function editorPartes(d, a) {
   );
   const notaBox = h('div', { class: 'nota-box', hidden: !(d.nota || '').trim() }, nota);
 
-  const opciones = () => [
-    opcionMail(d),
-    opcionImagen(d),
-    opcionImprimir(d),
-    notaBox.hidden
-      ? {
-          icono: 'nota',
-          texto: 'Agregar observación',
-          hacer: () => {
-            notaBox.hidden = false;
-            nota.focus();
-          },
-        }
-      : null,
-    opcionEliminar(d, a),
-  ];
+  const opciones = () => [opcionMail(d), opcionImprimir(d), opcionEliminar(d, a)];
+  // La observación: un botón abajo de las fallas que abre el cuadro para escribir.
+  const botonNota = h(
+    'button',
+    {
+      class: 'agregar-nota',
+      type: 'button',
+      hidden: !notaBox.hidden,
+      onclick: () => {
+        notaBox.hidden = false;
+        botonNota.hidden = true;
+        nota.focus();
+      },
+    },
+    icon('nota'),
+    'Observación',
+  );
+
+  // La mano de obra: un solo renglón por diagnóstico.
+  const manoObra = h('input', {
+    inputmode: 'numeric',
+    autocomplete: 'off',
+    placeholder: '0',
+    'aria-label': 'Mano de obra',
+    value: d.manoObra ? Number(d.manoObra).toLocaleString('es-AR') : '',
+    oninput: (e) => {
+      d.manoObra = soloNumero(e.target.value);
+      e.target.value = d.manoObra ? d.manoObra.toLocaleString('es-AR') : '';
+      guardar();
+      sumar();
+    },
+  });
+  enterPasaA(manoObra, () => manoObra.blur());
+  const filaManoObra = h(
+    'label',
+    { class: 'tarjeta mano-obra' },
+    h('span', { class: 'mano-obra-icono', 'aria-hidden': 'true' }, icon('wrench')),
+    h('b', null, 'Mano de obra'),
+    h('span', { class: 'falla-precio' }, h('span', null, '$'), manoObra),
+  );
 
   const totales = [];
   function sumar() {
-    const t = S.suma(d.items.filter((i) => i.texto.trim()));
+    const t = S.totalDiag(d);
     for (const el of totales) {
       fill(el, h('span', null, 'Total'), h('b', null, S.fmtPrecio(t)));
       el.hidden = !t;
@@ -1972,8 +1999,10 @@ function editorPartes(d, a) {
         lista,
         h('label', { class: 'falla-agregar' }, h('span', { class: 'plus' }, icon('add')), nuevoItem),
       ),
+      filaManoObra,
       enPasos ? null : h('label', { class: 'km-fila' }, h('span', null, 'Kilómetros'), km),
       notaBox,
+      botonNota,
     ),
     h(
       'aside',
@@ -2051,22 +2080,10 @@ function pantallaKm(d, a) {
 
 const datoResumen = (etiqueta, valor) => h('div', { class: 'resumen-dato' }, h('span', null, etiqueta), h('b', null, valor));
 
-function hojaNota(d) {
-  const nota = autosize(h('textarea', { class: 'input nota', rows: '3', placeholder: 'Observación', 'aria-label': 'Observación', value: d.nota || '' }));
-  hoja('Observación', [nota, h('button', { class: 'btn btn-primary block', type: 'submit' }, 'Guardar')], {
-    onSubmit: () => {
-      d.nota = nota.value;
-      S.save();
-      cerrarCapa(refrescar);
-    },
-  });
-  requestAnimationFrame(() => nota.focus());
-}
-
 function pantallaEnviar(d, a) {
   const c = S.getCliente(a.clienteId);
   const items = S.porSemaforo(d.items.filter((i) => i.texto.trim()));
-  const total = S.suma(items);
+  const total = S.totalDiag(d);
   const fila = (it) =>
     h(
       'div',
@@ -2075,13 +2092,7 @@ function pantallaEnviar(d, a) {
       h('b', null, it.texto.trim()),
       it.precio && it.estado !== 'bien' ? h('span', null, S.fmtPrecio(it.precio)) : null,
     );
-  const opciones = () => [
-    opcionMail(d),
-    opcionImagen(d),
-    opcionImprimir(d),
-    { icono: 'nota', texto: (d.nota || '').trim() ? 'Editar observación' : 'Agregar observación', hacer: () => hojaNota(d) },
-    opcionEliminar(d, a),
-  ];
+  const opciones = () => [opcionMail(d), opcionImprimir(d), opcionEliminar(d, a)];
   return h(
     'div',
     { class: 'screen vehiculo sin-cabecera diag paso-enviar angosto' },
@@ -2091,6 +2102,15 @@ function pantallaEnviar(d, a) {
       'section',
       { class: 'tarjeta resumen sube', 'aria-label': 'Diagnóstico' },
       items.map(fila),
+      d.manoObra
+        ? h(
+            'div',
+            { class: 'resumen-falla resumen-mano-obra' },
+            h('span', { class: 'resumen-estado', 'aria-hidden': 'true' }, icon('wrench')),
+            h('b', null, 'Mano de obra'),
+            h('span', null, S.fmtPrecio(d.manoObra)),
+          )
+        : null,
       total ? h('div', { class: 'resumen-total' }, h('span', null, 'Total'), h('b', null, S.fmtPrecio(total))) : null,
     ),
     c || d.km
@@ -2108,7 +2128,7 @@ function pantallaEnviar(d, a) {
       h(
         'div',
         { class: 'envio-botones' },
-        h('button', { class: 'btn btn-wa', type: 'button', onclick: () => enviar(d) }, icon('wa'), 'Enviar'),
+        botonEnviar(d, 'Enviar'),
         botonMas(opciones),
       ),
     ),
@@ -2119,7 +2139,7 @@ function pantallaEnviar(d, a) {
 
 function pantallaEnviado(d, a) {
   const c = S.getCliente(a.clienteId);
-  const total = S.suma(d.items.filter((i) => i.texto.trim()));
+  const total = S.totalDiag(d);
   return h(
     'div',
     { class: 'screen vehiculo sin-cabecera diag enviado-pantalla angosto' },
@@ -2157,11 +2177,24 @@ function enviadoPartes(d, a) {
     diagEditable = null;
   };
   const items = S.porSemaforo(d.items.filter((i) => i.texto.trim()));
-  const total = S.suma(items);
+  const total = S.totalDiag(d);
   const cuerpo = h(
     'div',
     { class: 'diag-leido' },
-    h('section', { class: 'tarjeta-fallas', 'aria-label': 'Fallas' }, items.map(filaLeida)),
+    h(
+      'section',
+      { class: 'tarjeta-fallas', 'aria-label': 'Fallas' },
+      items.map(filaLeida),
+      d.manoObra
+        ? h(
+            'div',
+            { class: 'falla leida mano-obra-leida' },
+            h('span', { class: 'falla-punto', 'aria-hidden': 'true' }, icon('wrench')),
+            h('div', { class: 'falla-cuerpo' }, h('b', null, 'Mano de obra')),
+            h('span', { class: 'arreglo-precio' }, S.fmtPrecio(d.manoObra)),
+          )
+        : null,
+    ),
     d.km ? h('div', { class: 'km-fila' }, h('span', null, 'Kilómetros'), h('b', null, S.fmtKm(d.km))) : null,
     (d.nota || '').trim() ? h('p', { class: 'nota-leida' }, d.nota.trim()) : null,
   );
@@ -2172,8 +2205,8 @@ function enviadoPartes(d, a) {
     h(
       'div',
       { class: 'envio-botones' },
-      h('button', { class: 'btn btn-wa', type: 'button', onclick: () => enviar(d) }, icon('wa'), 'Enviar de nuevo'),
-      botonMas(() => [opcionMail(d), opcionImagen(d), opcionImprimir(d), opcionEliminar(d, a)]),
+      botonEnviar(d, 'Enviar de nuevo'),
+      botonMas(() => [opcionMail(d), opcionImprimir(d), opcionEliminar(d, a)]),
     ),
   );
   return {
@@ -2531,47 +2564,120 @@ function borradoEnOtro(d) {
   return true;
 }
 
-// Al cliente le llega el remito en PDF ('remito') o la imagen cuadrada ('png').
+// ---------- El link del presupuesto para WhatsApp
+// Si el cliente tiene número, el PDF se sube a la nube apenas se abre la pantalla de enviar.
+// Así, al tocar Enviar, WhatsApp abre su chat en el mismo toque, con el mensaje y el link.
+const links = new Map(); // diagnóstico → { firma, numero, link, promesa }
+
+// Si cambia algo de lo que va en el PDF, hay que subirlo de nuevo.
+function firmaDe(d) {
+  const a = S.getAuto(d.autoId);
+  const c = S.getCliente(a?.clienteId);
+  const t = S.db.taller || {};
+  return JSON.stringify([
+    d.items.map((i) => [i.texto, i.estado, i.precio]),
+    d.manoObra,
+    d.km,
+    d.nota,
+    d.fecha,
+    [a?.patente, a?.modelo, a?.anio],
+    [c?.nombre, c?.telefono, c?.email],
+    [t.nombre, t.telefono, t.direccion, !!t.logo],
+  ]);
+}
+
+const numeroWaDe = (d) => {
+  const a = S.getAuto(d.autoId);
+  return S.waNumber(S.getCliente(a?.clienteId)?.telefono);
+};
+
+function prepararLink(d) {
+  const firma = firmaDe(d);
+  const ya = links.get(d.id);
+  if (ya && ya.firma === firma) return ya;
+  const numero = d.remito || S.siguienteRemito();
+  const x = { firma, numero, link: null };
+  // Un momento de espera: primero se dibuja la pantalla, después se arma el PDF.
+  x.promesa = new Promise((listo) => setTimeout(listo, 350))
+    .then(() => Sync.subirPresupuesto(remitoPDF(d, numero)))
+    .then((link) => (x.link = link))
+    .catch(() => {
+      if (links.get(d.id) === x) links.delete(d.id);
+      return null;
+    });
+  links.set(d.id, x);
+  return x;
+}
+
+function mensajeWa(d, link) {
+  const a = S.getAuto(d.autoId);
+  const c = S.getCliente(a?.clienteId);
+  const patente = S.fmtPatente(a?.patente);
+  const auto = `${S.nombreAuto(a) || 'auto'}${patente ? ` (${patente})` : ''}`;
+  return `Hola${c?.nombre ? ` ${c.nombre}` : ''}, te paso el presupuesto de tu ${auto}: ${link}`;
+}
+
+// El botón verde: con el número del cliente, espera a que el link esté listo.
+function botonEnviar(d, texto) {
+  const boton = h('button', { class: 'btn btn-wa', type: 'button', onclick: () => enviar(d) }, icon('wa'), texto);
+  if (!numeroWaDe(d) || !S.sync.clave || S.vacio(d) || navigator.onLine === false) return boton;
+  const x = prepararLink(d);
+  if (x.link) return boton;
+  boton.disabled = true;
+  fill(boton, icon('wa'), 'Preparando…');
+  x.promesa.then(() => {
+    boton.disabled = false;
+    fill(boton, icon('wa'), texto);
+  });
+  return boton;
+}
+
+// Al cliente le llega el presupuesto en PDF: con un link en su chat, o como archivo.
 function enviar(d, formato = 'remito') {
   document.activeElement?.blur?.();
   if (borradoEnOtro(d)) return;
   if (S.vacio(d)) return snack('Agregá al menos una falla para poder enviarlo');
-  // Todo sincrónico hasta share(): Safari exige que siga "dentro" del toque.
-  const numero = d.remito || S.siguienteRemito();
   const a = S.getAuto(d.autoId);
+  const primeraVez = !d.enviado;
+  const wa = numeroWaDe(d);
+  const x = links.get(d.id);
+  // Con el número y el link listo: se abre el chat del cliente, en el mismo toque.
+  if (formato === 'remito' && wa && x?.link && x.firma === firmaDe(d)) {
+    window.open(`https://wa.me/${wa}?text=${encodeURIComponent(mensajeWa(d, x.link))}`, '_blank', 'noopener');
+    S.numerarRemito(d, x.numero);
+    return despuesDeEnviar(d, a, 'compartido', formato, 1, primeraVez);
+  }
+  // Si no: el archivo. Todo sincrónico hasta share(): Safari exige que siga "dentro" del toque.
+  const numero = d.remito || S.siguienteRemito();
   const files =
     formato === 'remito' ? [remitoPDF(d, numero)] : imagenes(datosReporte(d), `Presupuesto-${a?.patente || 'auto'}-${S.isoLocal(d.fecha)}.png`);
-  const primeraVez = !d.enviado;
   compartir(files, S.getCliente(a?.clienteId)).then((r) => {
     if (!r) return;
     if (formato === 'remito') S.numerarRemito(d, numero);
-    d.enviado = Date.now();
-    d.enviadoPor = 'whatsapp';
-    diagEditable = null;
-    S.save();
-    // La primera vez: la pantalla de enviado. Si se descargó (compu), además cómo seguir.
-    if (primeraVez && a) {
-      const ir = () => {
-        go(`/auto/${a.id}/diagnostico/${d.id}/enviado`, { replace: true });
-        if (r !== 'compartido') snack(formato === 'remito' ? 'PDF descargado. Adjuntalo en el chat del cliente.' : 'Imagen descargada. Adjuntala en el chat del cliente.');
-      };
-      return capa ? cerrarCapa(ir) : ir();
-    }
-    // Queda "Enviado": se redibuja para que se vea.
-    const aviso = () => {
-      refrescar();
-      snack(
-        r === 'compartido'
-          ? 'Enviado'
-          : formato === 'remito'
-            ? 'PDF descargado. Adjuntalo en el chat del cliente.'
-            : files.length > 1
-              ? 'Imágenes descargadas. Adjuntalas en el chat del cliente.'
-              : 'Imagen descargada. Adjuntala en el chat del cliente.',
-      );
-    };
-    capa ? cerrarCapa(aviso) : aviso();
+    despuesDeEnviar(d, a, r, formato, files.length, primeraVez);
   });
+}
+
+function despuesDeEnviar(d, a, r, formato, cuantos, primeraVez) {
+  d.enviado = Date.now();
+  d.enviadoPor = 'whatsapp';
+  diagEditable = null;
+  S.save();
+  const descargado = formato === 'remito' ? 'PDF descargado. Adjuntalo en el chat del cliente.' : cuantos > 1 ? 'Imágenes descargadas. Adjuntalas en el chat del cliente.' : 'Imagen descargada. Adjuntala en el chat del cliente.';
+  // La primera vez: la pantalla de enviado. Si se descargó (compu), además cómo seguir.
+  if (primeraVez && a) {
+    const ir = () => {
+      go(`/auto/${a.id}/diagnostico/${d.id}/enviado`, { replace: true });
+      if (r !== 'compartido') snack(descargado);
+    };
+    return capa ? cerrarCapa(ir) : ir();
+  }
+  // Queda "Enviado": se redibuja para que se vea.
+  const aviso = () => {
+    refrescar();
+    snack(r === 'compartido' ? 'Enviado' : descargado);
+  };
+  capa ? cerrarCapa(aviso) : aviso();
 }
 
 // Vista previa en la compu: lo mismo que va a recibir el cliente.
@@ -2710,7 +2816,7 @@ function pantallaAuto(a) {
   );
 }
 
-// ---------- Historial clínico: un renglón por visita; al tocarlo se abre
+// ---------- Historial: un renglón por visita; al tocarlo se abre
 
 // Una visita es un día: lo que se arregló y los diagnósticos que le tocan.
 function visitasDe(a) {
@@ -2770,7 +2876,7 @@ function seccionHistorial(a) {
     h(
       'div',
       { class: 'sec-head' },
-      h('h2', null, 'Historial clínico'),
+      h('h2', null, 'Historial'),
       masVisitas
         ? h('button', { class: 'hc-todo', type: 'button', onclick: () => go(`/auto/${a.id}/historial`) }, 'Ver todo', icon('chevron'))
         : null,
@@ -2783,7 +2889,7 @@ function pantallaHistorial(a) {
   return h(
     'div',
     { class: 'screen vehiculo sin-cabecera diag angosto hist-clinico' },
-    cabezaTrabajo(a, 'Historial clínico', null, null),
+    cabezaTrabajo(a, 'Historial', null, null),
     listaVisitas(a, visitasDe(a)),
   );
 }
@@ -3188,97 +3294,6 @@ function elegirLogo(luego) {
   inp.click();
 }
 
-// ---------- Equipo: quiénes están conectados al taller. El dueño suma y quita.
-
-const TIPOS_DISPOSITIVO = { iphone: 'iPhone', android: 'Celular Android', compu: 'Compu' };
-
-function seccionEquipo() {
-  const caja = h('div', { class: 'equipo' }, h('p', { class: 'hint pad' }, 'Cargando el equipo…'));
-  const pintar = () =>
-    Sync.equipo()
-      .then((eq) => {
-        if (!caja.isConnected) return;
-        const dueno = eq.rol === 'dueño';
-        fill(
-          caja,
-          h('div', { class: 'card' }, eq.miembros.map((m) => filaMiembro(m, eq.yo, dueno, pintar))),
-          dueno
-            ? h(
-                'div',
-                { class: 'pad equipo-sumar' },
-                h('button', { class: 'btn btn-primary block', type: 'button', onclick: sumarMecanico }, icon('qr'), 'Sumar un mecánico'),
-              )
-            : null,
-        );
-      })
-      .catch(() => {
-        if (caja.isConnected) fill(caja, h('p', { class: 'hint pad' }, 'Con internet acá ves quiénes están conectados al taller.'));
-      });
-  requestAnimationFrame(pintar);
-  return caja;
-}
-
-function filaMiembro(m, yo, dueno, repintar) {
-  const esYo = m.id === yo;
-  const tipo = TIPOS_DISPOSITIVO[m.tipo] || 'Otro dispositivo';
-  const nombre = esYo ? 'Vos' : m.nombre || tipo;
-  const rol = m.rol === 'mecanico' ? 'Mecánico' : 'Dueño';
-  const uso = m.ultimo_uso ? `usó la app ${S.hace(Date.parse(m.ultimo_uso))}` : 'todavía no entró';
-  const sub = esYo ? `Este dispositivo · ${rol.toLowerCase()}` : `${rol} · ${uso}`;
-  const editable = dueno && !esYo;
-  const textos = [h('span', { class: 'row-title' }, nombre), h('span', { class: 'row-sub' }, sub)];
-  return h(
-    'div',
-    { class: 'row miembro' },
-    h(
-      'span',
-      { class: `avatar ${esYo ? 'yo' : m.rol === 'mecanico' ? 'mecanico' : ''}`, 'aria-hidden': 'true' },
-      m.nombre && !esYo ? m.nombre.trim().charAt(0).toUpperCase() : icon(esYo ? 'persona' : m.tipo === 'compu' ? 'pc' : 'celu'),
-    ),
-    editable
-      ? h('button', { class: 'row-main', type: 'button', 'aria-label': `Cambiar el nombre de ${nombre}`, onclick: () => nombrarMiembro(m, repintar) }, textos)
-      : h('span', { class: 'row-main' }, textos),
-    editable
-      ? h('button', { class: 'btn-text danger', type: 'button', onclick: () => quitarMiembro(m, nombre, repintar) }, 'Quitar')
-      : null,
-  );
-}
-
-function nombrarMiembro(m, repintar) {
-  const campo = input({ value: m.nombre || '', placeholder: 'Ej: Celular de Juan', autocapitalize: 'words', enterkeyhint: 'done', 'aria-label': 'Nombre' });
-  const boton = h('button', { class: 'btn btn-primary block', type: 'submit' }, 'Guardar');
-  hoja('Nombre del dispositivo', [field('Así lo vas a ver en la lista', campo), boton], {
-    foco: true,
-    onSubmit: async () => {
-      boton.disabled = true;
-      try {
-        await Sync.nombrarDispositivo(m.id, campo.value);
-        cerrarCapa(repintar);
-      } catch {
-        boton.disabled = false;
-        snack('No se pudo guardar. Probá con internet.');
-      }
-    },
-  });
-}
-
-function quitarMiembro(m, nombre, repintar) {
-  confirmarBorrado({
-    titulo: `¿Quitar ${nombre}?`,
-    texto: 'No va a poder volver a entrar.',
-    boton: 'Quitar del taller',
-    alConfirmar: async () => {
-      try {
-        await Sync.quitarDispositivo(m.id);
-        snack(`${nombre} ya no tiene acceso al taller`);
-        repintar();
-      } catch {
-        snack('No se pudo quitar. Probá con internet.');
-      }
-    },
-  });
-}
-
 // ---------- Taller: cinco renglones, cada uno con lo suyo
 
 const filaTaller = (ic, texto, hacer, { fin = icon('chevron'), sub = '', cls = '' } = {}) =>
@@ -3299,54 +3314,13 @@ function ajustes() {
       'div',
       { class: 'lista-taller' },
       filaTaller('taller', 'Datos del taller', () => go('/ajustes/datos')),
-      filaTaller('equipo', 'Equipo', () => go('/ajustes/equipo')),
-      filaAvisos(),
-      esCelular() && !instalada() ? filaTaller('download', 'Instalar la app', instalar) : null,
+      filaTaller('equipo', 'Sumar otro dispositivo', () => go('/ajustes/equipo')),
       S.sync.email
         ? filaTaller('salir', 'Cerrar sesión', cerrarSesionUI, { fin: null, sub: S.sync.email })
         : filaTaller('mail', 'Ingresar con mail', ingresarConEmailHoja),
     ),
     estadoNube('solo-celu nube-ajustes'),
   );
-}
-
-// Notificaciones: se prende y se apaga con un toque.
-function filaAvisos() {
-  const llave = h('span', { class: 'llave' }, h('i'));
-  let estado = null;
-  const fila = filaTaller(
-    'campana',
-    'Notificaciones',
-    async () => {
-      if (estado === 'imposible') return instalar();
-      if (estado === 'bloqueados') return snack('Están bloqueadas en los ajustes del celular');
-      fila.disabled = true;
-      try {
-        if (estado === 'activos') {
-          await Sync.desactivarAvisos();
-          snack('Notificaciones apagadas');
-        } else {
-          await Sync.activarAvisos();
-          snack('Notificaciones prendidas');
-        }
-      } catch (e) {
-        snack(e.permiso ? 'El celular no dio permiso para los avisos' : 'No se pudieron prender');
-      }
-      fila.disabled = false;
-      pintar();
-    },
-    { fin: llave },
-  );
-  fila.setAttribute('role', 'switch');
-  fila.setAttribute('aria-checked', 'false');
-  const pintar = async () => {
-    estado = await Sync.estadoAvisos();
-    // En el iPhone llegan solo con la app instalada; otros navegadores no los reciben.
-    fila.hidden = estado === 'imposible' && !(/iPhone|iPad|iPod/.test(navigator.userAgent) && !instalada());
-    fila.setAttribute('aria-checked', String(estado === 'activos'));
-  };
-  pintar();
-  return fila;
 }
 
 function cerrarSesionUI() {
@@ -3427,8 +3401,12 @@ function datosTaller() {
   );
 }
 
+// Sumar otro dispositivo: un botón que muestra el QR para entrar al taller desde otro celular o compu.
 function equipoTaller() {
-  return pantallaTaller('Equipo', seccionEquipo());
+  return pantallaTaller(
+    'Sumar otro dispositivo',
+    h('div', { class: 'pad equipo-sumar' }, h('button', { class: 'btn btn-primary block', type: 'button', onclick: sumarMecanico }, icon('qr'), 'Nuevo dispositivo')),
+  );
 }
 
 // ---------- Inicio

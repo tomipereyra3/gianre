@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/p/:id",
+      "destination": "https://lkbbgyskjyyhepdxpbej.supabase.co/functions/v1/gianre-presupuesto?id=:id"
+    }
+  ]
+}

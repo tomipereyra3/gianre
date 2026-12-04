@@ -24,6 +24,20 @@ async function rpc(fn, args = {}) {
   return r.json();
 }
 
+// El presupuesto en PDF queda en la nube con un link corto para mandarlo por WhatsApp.
+const PRESUPUESTOS = 'https://lkbbgyskjyyhepdxpbej.supabase.co/functions/v1/gianre-presupuesto';
+export async function subirPresupuesto(pdf) {
+  if (!S.sync.clave) throw new Error('sin clave');
+  const r = await fetch(PRESUPUESTOS, {
+    method: 'POST',
+    headers: { 'x-gianre-clave': S.sync.clave, 'Content-Type': 'application/pdf' },
+    body: pdf,
+  });
+  if (!r.ok) throw new Error(`presupuesto: ${r.status}`);
+  const { id } = await r.json();
+  return `https://gianre.vercel.app/p/${id}`;
+}
+
 // 'apagado' (todavía no hay taller) · 'ok' · 'subiendo' · 'sin-conexion' · 'error'
 // · 'sin-acceso' (al dispositivo lo quitaron del taller: hay que volver a iniciar sesión)
 export let estado = 'apagado';

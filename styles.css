@@ -18,7 +18,7 @@
   --on-accent: #121212;
   --accent-glow: rgba(233, 245, 22, 0.12);
   --wa: #25d366;
-  --on-wa: #ffffff;
+  --on-wa: #0b2a17;
   --urgente: #ff5449;
   --urgente-bg: rgba(255, 84, 73, 0.14);
   --urgente-text: #ff5449;
@@ -7781,4 +7781,450 @@ h1.cab-nombre {
     padding: 3px 9px;
     font-size: 11px;
   }
+}
+
+/* ---------- Alturas más bajas y parejas: botones de 48, campos de 48, filas de 52 a 64 */
+.btn,
+.inicio .search .btn,
+.nuevo-diag .bottombar .btn,
+.sheet > .btn.block,
+.diag .envio-botones .btn,
+.auto-pantalla > .bottombar .btn {
+  height: 48px;
+  border-radius: 24px;
+  font-size: 15px;
+}
+
+.btn-listo {
+  height: 44px;
+}
+
+.btn-circulo,
+.ficha-auto .btn-circulo {
+  width: 48px;
+  height: 48px;
+}
+
+.diag .envio-botones .btn-circulo {
+  width: 48px;
+  height: 48px;
+}
+
+.input,
+.datos-simple .input {
+  height: 48px;
+  border-radius: 18px;
+}
+
+.input.big {
+  height: 52px;
+}
+
+textarea.input {
+  min-height: 88px;
+}
+
+.search label,
+.vehiculos > .search label {
+  height: 48px;
+  border-radius: 24px;
+}
+
+.bar {
+  min-height: 64px;
+}
+
+.row {
+  min-height: 56px;
+}
+
+.fila-taller {
+  min-height: 56px;
+}
+
+.mas-op {
+  min-height: 52px;
+}
+
+.falla {
+  min-height: 64px;
+}
+
+.falla-punto {
+  width: 46px;
+  height: 48px;
+}
+
+.falla-precio {
+  height: 44px;
+}
+
+.falla-agregar {
+  min-height: 52px;
+}
+
+.falla-agregar input {
+  height: 44px;
+}
+
+.km-fila {
+  min-height: 52px;
+}
+
+.km-fila input {
+  height: 44px;
+}
+
+.arreglo {
+  min-height: 64px;
+}
+
+.arreglo-tilde {
+  width: 56px;
+  height: 56px;
+}
+
+.arreglo-datos {
+  min-height: 56px;
+}
+
+.chips-fecha button {
+  height: 44px;
+}
+
+.paso {
+  min-height: 64px;
+}
+
+.agregar-raya {
+  min-height: 48px;
+}
+
+.hc-fila {
+  min-height: 48px;
+}
+
+.visita-fila,
+.visita-total {
+  min-height: 50px;
+}
+
+.fab,
+.screen > .fab {
+  width: 56px;
+  height: 56px;
+}
+
+.cliente-fila {
+  min-height: 52px;
+}
+
+.persona {
+  min-height: 60px;
+}
+
+.persona-otra {
+  min-height: 48px;
+}
+
+.marca {
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 19px;
+  font-size: 13px;
+}
+
+.marca .logo-marca {
+  width: 18px;
+  height: 18px;
+}
+
+.km-caja {
+  height: 76px;
+}
+
+/* ---------- Dónde estás: gris, sin celeste */
+.pildora {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+/* ---------- Inicio: instalar la app, a la izquierda de ajustes */
+.home-acciones {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-instalar {
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 0 11px;
+  border-radius: 20px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: transform 0.12s var(--suave);
+}
+
+.btn-instalar:active {
+  transform: scale(0.97);
+}
+
+.btn-instalar .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- Observación: un botón abajo de las fallas */
+.agregar-nota {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 10px 16px 0;
+  padding: 0 14px 0 10px;
+  border-radius: 22px;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.agregar-nota .icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* ---------- Mano de obra: un solo renglón por diagnóstico, abajo de las fallas */
+.mano-obra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  margin: 12px 16px 0;
+  padding: 0 14px 0 6px;
+}
+
+.mano-obra-icono {
+  flex: none;
+  width: 46px;
+  display: flex;
+  justify-content: center;
+  color: var(--text-2);
+}
+
+.mano-obra-icono .icon {
+  width: 24px;
+  height: 24px;
+}
+
+.mano-obra > b {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mano-obra .falla-precio {
+  width: 104px;
+}
+
+.resumen-mano-obra .resumen-estado,
+.mano-obra-leida .falla-punto {
+  color: var(--text-2);
+}
+
+/* El botón verde mientras se prepara el link: verde apagado, sin poder tocarse */
+.btn-wa[disabled] {
+  background: var(--wa);
+  color: #0b2a17;
+  opacity: 0.55;
+}
+
+/* ---------- Revisión contra el diseño: las mismas medidas */
+.input,
+.datos-simple .input {
+  border-radius: 22px;
+}
+
+.fab,
+.screen > .fab {
+  width: 58px;
+  height: 58px;
+}
+
+.pildora .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.km-caja {
+  height: 84px;
+}
+
+.exito-aro .icon {
+  width: 51px;
+  height: 51px;
+}
+
+.exito h1 {
+  margin-top: 28px;
+}
+
+.exito p {
+  margin-top: 14px;
+}
+
+.cab-km {
+  font-size: 14px;
+}
+
+.agregar-raya {
+  min-height: 52px;
+}
+
+.cual-tit {
+  margin-top: 12px;
+}
+
+/* Los botones de abajo, a 26 del borde como en el diseño (más si el celular tiene la barrita de inicio) */
+.bottombar,
+.diag > .bottombar:not(:has(> .envio)) {
+  padding-bottom: max(26px, calc(env(safe-area-inset-bottom) + 10px));
+}
+
+/* ---------- Revisión contra el diseño (vuelta 1) */
+.icon-btn,
+.home-head .icon-btn,
+.cab-auto .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+
+.field > span {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.input,
+.field .input,
+.fields .input {
+  background: var(--surface);
+}
+
+.btn,
+.bottombar .btn,
+.sheet > .btn.block,
+.diag .envio-botones .btn {
+  font-size: 16px;
+}
+
+.diag .tarjeta-fallas,
+.editor .tarjeta-fallas,
+.diag-leido .tarjeta-fallas {
+  margin: 22px 16px 0;
+  padding: 4px 14px 4px 6px;
+  border-radius: 22px;
+  background: var(--surface);
+}
+
+.reparacion .tarjeta-fallas {
+  margin: 12px 16px 0;
+  padding: 2px 16px;
+}
+
+.falla {
+  min-height: 66px;
+}
+
+.falla-punto .icon {
+  width: 23px;
+  height: 23px;
+}
+
+.falla-precio,
+.mano-obra .falla-precio {
+  width: 104px;
+  height: 46px;
+}
+
+.falla-agregar {
+  min-height: 56px;
+}
+
+.resumen {
+  padding: 6px 18px;
+}
+
+.cliente-fila {
+  min-height: 56px;
+}
+
+.paso {
+  min-height: 68px;
+}
+
+.sec.historial h2,
+.auto-pantalla .sec.historial h2 {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+/* Los botones redondos de arriba miden 44, como en el diseño (también en la barra de Taller) */
+.vehiculos .home-head .icon-btn,
+.bar .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+
+/* Paso 3: el total y Continuar van sueltos, sin tarjeta (como en el diseño) */
+.en-pasos > .bottombar .envio {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.en-pasos > .bottombar {
+  padding: 22px 16px max(26px, calc(env(safe-area-inset-bottom) + 10px));
+  background: linear-gradient(to top, var(--bg) 78%, transparent);
+}
+
+.en-pasos > .bottombar .envio-total {
+  padding: 0 6px;
+}
+
+/* ---------- Hojas que suben: el gris de las tarjetas, esquinas de 28, título de 18 */
+.sheet {
+  background: var(--surface);
+  border-radius: 28px 28px 0 0;
+  padding: 14px 16px max(26px, calc(env(safe-area-inset-bottom) + 10px));
+}
+
+.sheet > h2 {
+  margin: 4px 4px 6px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.sheet .grab {
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: #808080;
+}
+
+.sheet .btn-gris {
+  background: var(--surface-3);
+}
+
+/* Títulos de las pantallas de Taller: 18, como el nombre del auto */
+.bar-h1 {
+  font-size: 18px;
 }

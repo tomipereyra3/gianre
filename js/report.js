@@ -411,13 +411,18 @@ function tarjetaVehiculo(ctx, { ancho: an, k, auto, cliente, diag }) {
 }
 
 // Qué suma cada parte. Diagnóstico: urgente y pronto. Trabajo: lo hecho, lo que queda y lo que no se hizo.
-function cuentas(trabajo, vivos, aResolver) {
+function cuentas(trabajo, vivos, aResolver, manoObra = 0) {
   if (trabajo) {
     const hechos = aResolver.filter((i) => i.resultado === 'hecho');
     const queda = suma(aResolver.filter((i) => i.resultado !== 'hecho'));
     const renglones = [[hechos.length === 1 ? '1 arreglo hecho' : `${hechos.length} arreglos hechos`, suma(hechos), PRIO.bien.dot]];
     if (queda) renglones.push(['Queda pendiente', queda, PRIO.pronto.dot]);
     return { renglones, etiqueta: 'TOTAL A PAGAR', total: suma(hechos) };
+  }
+  // La mano de obra va en un renglón aparte: así se ve cuánto es de las fallas y cuánto de la mano de obra.
+  if (manoObra) {
+    const renglones = [['Fallas', suma(vivos), PRIO.pronto.dot], ['Mano de obra', manoObra, PRIO.bien.dot]].filter(([, v]) => v);
+    return { renglones, etiqueta: 'TOTAL', total: suma(vivos) + manoObra };
   }
   const partes = ['urgente', 'pronto']
     .map((k) => [PRIO[k].label, suma(vivos.filter((i) => i.estado === k)), PRIO[k].dot])
@@ -526,9 +531,11 @@ function preparar({ diag, modo = 'diagnostico' }) {
   const trabajo = modo === 'trabajo';
   const vivos = diag.items.filter((i) => i.texto.trim());
   const aResolver = porPrioridad(vivos.filter((i) => i.estado !== 'bien'));
-  const precios = conPrecio(trabajo ? aResolver : vivos);
+  const manoObra = trabajo ? 0 : Number(diag.manoObra) || 0;
+  const precios = conPrecio(trabajo ? aResolver : vivos) || manoObra > 0;
   return {
     trabajo,
+    manoObra,
     vivos,
     aResolver,
     hechos: aResolver.filter((i) => i.resultado === 'hecho').sort((x, y) => (x.resultadoFecha || 0) - (y.resultadoFecha || 0)),
@@ -784,7 +791,7 @@ function disposicion(ctx, p, datos, d, conPaginas = false) {
   }
 
   // --- Abajo: observaciones y lo que está bien a la izquierda; el total a la derecha.
-  const cuenta = p.precios ? cuentas(p.trabajo, p.vivos, p.aResolver) : null;
+  const cuenta = p.precios ? cuentas(p.trabajo, p.vivos, p.aResolver, p.manoObra) : null;
   const anchoRenglon = (fs) =>
     Math.max(0, ...(cuenta?.renglones || []).map(([lbl, valor]) => ancho(ctx, lbl, f(500, fs)) + ancho(ctx, fmtPrecio(valor), f(700, fs))));
   // Sin observaciones ni nada a la izquierda, la columna del total se puede ensanchar.
@@ -1081,7 +1088,7 @@ export function dibujarPDF(datos) {
     if (p.trabajo && p.pendientes.length) izq.push(bloquePendientes(ctx, { ancho: anchoIzq, k: 1, items: p.pendientes }));
     if (p.enBuenEstado.length) izq.push(bloqueBuenEstado(ctx, { ancho: anchoIzq, k: 1, items: p.enBuenEstado }));
     if (p.nota) izq.push(bloqueNota(ctx, { ancho: anchoIzq, k: 1, nota: p.nota }));
-    const der = anchoDer ? bloqueTotales(ctx, { ancho: anchoDer, k: 1, ...cuentas(p.trabajo, p.vivos, p.aResolver) }) : null;
+    const der = anchoDer ? bloqueTotales(ctx, { ancho: anchoDer, k: 1, ...cuentas(p.trabajo, p.vivos, p.aResolver, p.manoObra) }) : null;
     if (!izq.length && !der) return;
     const altoIzq = izq.reduce((s, b) => s + b.alto, 0) + Math.max(0, izq.length - 1) * 16;
     const altoDer = der ? der.alto : 0;
@@ -1248,7 +1255,7 @@ export function dibujarRemito(datos) {
     hojas.push(pasa);
   }
 
-  const total = cuentas(false, p.vivos, p.aResolver);
+  const total = cuentas(false, p.vivos, p.aResolver, p.manoObra);
   const fecha = new Date(diag.fecha);
   const dos = (v) => String(v).padStart(2, '0');
   const marca = bn ? logoNegro(logo) : prepararLogo(logo);
