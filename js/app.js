@@ -302,15 +302,17 @@ const backBtn = (fallback) => iconBtn('back', 'Volver', () => volver(fallback));
 // Ocupa el lugar del botón que falta, así el título queda al centro.
 const hueco = () => h('span', { class: 'icon-btn hueco', 'aria-hidden': 'true' });
 
-// Dónde estás: Diagnóstico, Reparación o Cliente. Va arriba a la derecha.
-const PILDORAS = { Diagnóstico: 'clipboard', Reparación: 'wrench', Cliente: 'persona' };
-const pildora = (texto) => h('span', { class: 'pildora' }, icon(PILDORAS[texto] || 'clipboard'), texto);
+// Dónde estás: Diagnóstico, Reparación, Historial o Cliente. Es texto gris al lado de la patente, no un botón.
+const LUGARES = { Diagnóstico: 'clipboard', Reparación: 'wrench', Historial: 'history', Cliente: 'persona' };
+const lugarAca = (texto) => h('span', { class: 'cab-seccion' }, LUGARES[texto] ? icon(LUGARES[texto]) : null, texto);
 
-// Arriba de cada pantalla de un auto: volver, el nombre del auto con la patente chica debajo, y algo a la derecha.
-function cabAuto(a, { derecha = null, alVolver = null, extra = null, titulo = 'span' } = {}) {
+// Arriba de cada pantalla de un auto: volver, el nombre del auto con la patente chica debajo
+// (y al lado, en gris, dónde estás), y algo a la derecha.
+function cabAuto(a, { derecha = null, alVolver = null, extra = null, titulo = 'span', donde = null, nombre: fijo = '' } = {}) {
   const c = a?.clienteId ? S.getCliente(a.clienteId) : null;
-  const nombre = (a && (S.nombreAuto(a) || c?.nombre)) || '';
-  const debajo = a?.patente || extra;
+  const nombre = fijo || (a && (S.nombreAuto(a) || c?.nombre)) || '';
+  const lugar = donde ? lugarAca(donde) : null;
+  const debajo = a?.patente || extra || lugar;
   return h(
     'header',
     { class: 'cab-auto' },
@@ -319,7 +321,7 @@ function cabAuto(a, { derecha = null, alVolver = null, extra = null, titulo = 's
       'div',
       { class: 'cab-textos' },
       nombre ? h(titulo, { class: 'cab-nombre' }, nombre) : null,
-      debajo ? h('span', { class: 'cab-patente' }, a?.patente ? plate(a.patente, 'chica') : null, extra) : null,
+      debajo ? h('span', { class: 'cab-patente' }, a?.patente ? plate(a.patente, 'chica') : null, extra, lugar) : null,
     ),
     derecha,
   );
@@ -898,70 +900,6 @@ function avisoCuenta() {
   return el;
 }
 
-// ---------- Avisos de pendientes en el celular
-
-const KEY_RECORDAR_AVISOS = 'gianre:recordar-avisos';
-
-async function activarAvisosUI(boton) {
-  const antes = boton?.textContent;
-  if (boton) {
-    boton.disabled = true;
-    boton.textContent = 'Activando…';
-  }
-  try {
-    await Sync.activarAvisos();
-    snack('Avisos activados');
-  } catch (e) {
-    snack(e.permiso ? 'El celular no dio permiso para los avisos' : 'No se pudieron activar los avisos');
-  }
-  if (boton?.isConnected) {
-    boton.disabled = false;
-    boton.textContent = antes;
-  }
-  refrescar();
-}
-
-// Tarjeta en el inicio, una sola vez (o hasta "Ahora no"): solo donde los avisos pueden llegar.
-function avisoAvisos() {
-  let pospuesto = 0;
-  try {
-    pospuesto = Number(localStorage.getItem(KEY_RECORDAR_AVISOS)) || 0;
-  } catch {}
-  if (
-    !Sync.avisosPosibles() ||
-    Notification.permission !== 'default' ||
-    pospuesto > Date.now() ||
-    !S.db.diagnosticos.some((d) => !S.vacio(d))
-  )
-    return null;
-  const activar = h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => activarAvisosUI(activar) }, icon('campana'), 'Activar avisos');
-  const el = h(
-    'div',
-    { class: 'aviso' },
-    h('b', null, 'Recibí los pendientes cada mañana'),
-    h(
-      'div',
-      { class: 'aviso-acciones' },
-      activar,
-      h(
-        'button',
-        {
-          class: 'btn-text',
-          type: 'button',
-          onclick: () => {
-            try {
-              localStorage.setItem(KEY_RECORDAR_AVISOS, String(Date.now() + 14 * 864e5));
-            } catch {}
-            el.remove();
-          },
-        },
-        'Ahora no',
-      ),
-    ),
-  );
-  return el;
-}
-
 function tengoCodigo() {
   const campo = input({
     class: 'input big codigo',
@@ -1326,7 +1264,7 @@ function vehiculos() {
         iconBtn('settings', 'Taller', () => go('/ajustes'), 'solo-celu'),
       ),
     ),
-    avisoCuenta() || avisoAvisos(),
+    avisoCuenta(),
     h(
       'div',
       { class: 'search' },
@@ -1405,10 +1343,7 @@ function nuevo() {
 
   function pasoAuto(conTeclado) {
     const pat = input({ value: datos.patente, autocapitalize: 'characters', maxlength: '10', placeholder: 'AB 123 CD', enterkeyhint: 'next', 'aria-label': 'Patente' });
-    const mod = input({ value: datos.auto, autocapitalize: 'words', enterkeyhint: 'next', 'aria-label': 'Auto' });
-    const pintarVista = () => {
-      mod.placeholder = `Fiat Cronos ${S.anioPorPatente(pat.value) || 2020}`;
-    };
+    const mod = input({ value: datos.auto, autocapitalize: 'words', placeholder: 'Marca y modelo', enterkeyhint: 'next', 'aria-label': 'Auto' });
     pat.addEventListener('input', () => {
       // La patente se acomoda sola: AD 482 KJ / ABC 123.
       const f = S.fmtPatente(pat.value);
@@ -1417,11 +1352,9 @@ function nuevo() {
       // Si el auto ya está cargado, se completa solo.
       const a = yaCargado();
       if (a && !mod.value.trim()) mod.value = S.nombreAuto(a);
-      pintarVista();
     });
     mod.addEventListener('input', () => (datos.auto = mod.value));
     enterPasaA(pat, mod);
-    pintarVista();
     const seguir = () => {
       datos.patente = pat.value;
       datos.auto = mod.value;
@@ -1443,7 +1376,7 @@ function nuevo() {
     enterPasaA(mod, seguir);
     fill(
       pantalla,
-      cabAuto(null, { derecha: pildora('Diagnóstico'), alVolver: () => volver('/') }),
+      cabAuto(null, { nombre: 'Nuevo diagnóstico', alVolver: () => volver('/') }),
       pasosDiag(1),
       h(
         'form',
@@ -1513,7 +1446,7 @@ function nuevo() {
     enterPasaA(em, terminar);
     fill(
       pantalla,
-      cabAuto(autoDeLosDatos(), { derecha: pildora('Diagnóstico'), alVolver: () => pasoAuto(false) }),
+      cabAuto(autoDeLosDatos(), { donde: 'Diagnóstico', alVolver: () => pasoAuto(false) }),
       pasosDiag(2),
       h(
         'form',
@@ -1536,16 +1469,12 @@ function nuevo() {
 
 // Los datos del auto y del cliente: los mismos campos al agregar y al corregir.
 // patente: null = no se pide (ya se sabe).
-function camposAuto({ patente, auto, nombre = '', telefono = '', email = '', anioDe = '', cliente = true, conSugerencias = true }) {
+function camposAuto({ patente, auto, nombre = '', telefono = '', email = '', cliente = true, conSugerencias = true }) {
   const pat = patente == null ? null : input({ value: patente, autocapitalize: 'characters', maxlength: '10', placeholder: 'AB 123 CD' });
-  const mod = input({ value: auto, autocapitalize: 'words', enterkeyhint: 'next' });
+  const mod = input({ value: auto, autocapitalize: 'words', placeholder: 'Marca y modelo', enterkeyhint: 'next' });
   const nom = input({ value: nombre, autocapitalize: 'words', placeholder: 'Nombre', list: conSugerencias ? 'dl-clientes' : null, enterkeyhint: 'next' });
   const tel = input({ value: telefono, type: 'tel', inputmode: 'tel', placeholder: '351 555 0101', enterkeyhint: 'next' });
   const em = input({ value: email, type: 'email', inputmode: 'email', autocapitalize: 'off', placeholder: 'Opcional', enterkeyhint: 'done' });
-  // El año que corresponde a la patente se ve como ejemplo; no se guarda solo.
-  const ejemplo = (p) => (mod.placeholder = `Fiat Cronos ${S.anioPorPatente(p) || 2020}`);
-  ejemplo(pat ? pat.value : anioDe);
-  pat?.addEventListener('input', () => ejemplo(pat.value));
   return {
     pat,
     auto: mod,
@@ -1649,7 +1578,7 @@ function eliminarDiagnostico(d, a) {
 }
 
 const cabezaTrabajo = (a, titulo, abajo, boton) =>
-  h('div', { class: 'cab-trabajo' }, cabAuto(a, { derecha: boton || pildora(titulo) }), abajo ? h('div', { class: 'cab-abajo' }, abajo) : null);
+  h('div', { class: 'cab-trabajo' }, cabAuto(a, { donde: titulo, derecha: boton }), abajo ? h('div', { class: 'cab-abajo' }, abajo) : null);
 
 const soloNumero = (t) => {
   const n = parseInt(String(t).replace(/\D/g, ''), 10);
@@ -2029,7 +1958,7 @@ function editorPartes(d, a) {
   }
   const abajo = enPasos ? tarjetaSeguir() : tarjetaEnvio(true);
   sumar();
-  const arriba = enPasos ? [cabAuto(a, { derecha: pildora('Diagnóstico') }), pasosDiag(3)] : cabezaTrabajo(a, 'Diagnóstico', marcaGuardado, listo);
+  const arriba = enPasos ? [cabAuto(a, { donde: 'Diagnóstico' }), pasosDiag(3)] : cabezaTrabajo(a, 'Diagnóstico', marcaGuardado, listo);
   return { cuerpo: [arriba, cuerpo], abajo, clase: enPasos ? 'editor en-pasos' : 'editor' };
 }
 
@@ -2064,7 +1993,7 @@ function pantallaKm(d, a) {
   return h(
     'div',
     { class: 'screen vehiculo sin-cabecera diag paso-km angosto' },
-    cabAuto(a, { derecha: pildora('Diagnóstico') }),
+    cabAuto(a, { donde: 'Diagnóstico' }),
     pasosDiag(4),
     h('label', { class: 'km-grande sube' }, h('span', { class: 'km-pregunta' }, '¿Cuántos km tiene?'), h('span', { class: 'km-caja' }, km, h('span', null, 'km'))),
     h(
@@ -2096,7 +2025,7 @@ function pantallaEnviar(d, a) {
   return h(
     'div',
     { class: 'screen vehiculo sin-cabecera diag paso-enviar angosto' },
-    cabAuto(a, { derecha: pildora('Diagnóstico') }),
+    cabAuto(a, { donde: 'Diagnóstico' }),
     pasosDiag(5),
     h(
       'section',
@@ -2143,7 +2072,7 @@ function pantallaEnviado(d, a) {
   return h(
     'div',
     { class: 'screen vehiculo sin-cabecera diag enviado-pantalla angosto' },
-    cabAuto(a, { derecha: pildora('Diagnóstico') }),
+    cabAuto(a, { donde: 'Diagnóstico' }),
     h(
       'section',
       { class: 'exito', 'aria-live': 'polite' },
@@ -3087,7 +3016,7 @@ function fichaCliente(id) {
   return h(
     'div',
     { class: 'screen ficha-cliente angosta' },
-    h('header', { class: 'cab-auto' }, backBtn('/'), h('div', { class: 'cab-textos' }, pildora('Cliente')), iconBtn('edit', 'Editar cliente', () => editarCliente(c))),
+    h('header', { class: 'cab-auto' }, backBtn('/'), h('div', { class: 'cab-textos' }, lugarAca('Cliente')), iconBtn('edit', 'Editar cliente', () => editarCliente(c))),
     h(
       'div',
       { class: 'cliente-cabeza sube' },
