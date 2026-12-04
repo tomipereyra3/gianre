@@ -1860,7 +1860,8 @@ function editorPartes(d, a) {
     pintarOpciones(previaOpciones, pintarPrevia);
     if (S.vacio(d)) return fill(previaHojas);
     const datos = datosReporte(d);
-    const hojas = formatoPrevia === 'remito' ? dibujarRemito({ ...datos, numero: d.remito || S.siguienteRemito() }) : dibujarImagenes(datos);
+    const numero = d.remito || S.siguienteRemito();
+    const hojas = formatoPrevia === 'remito' ? dibujarRemito({ ...datos, numero }) : dibujarImagenes({ ...datos, numero });
     fill(
       previaHojas,
       S.db.taller?.logo
@@ -2450,7 +2451,7 @@ function descargar(file) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-// La imagen es cuadrada: entra entera en el chat. Si no entra todo en una, van varias numeradas.
+// La imagen es un remito vertical. Si es muy largo, van varias ("Hoja 1 de 2").
 function imagenes(datos, nombre) {
   const hojas = dibujarImagenes(datos);
   return hojas.map((cv, i) => archivoPNG(cv, hojas.length > 1 ? nombre.replace(/\.png$/, `-${i + 1}.png`) : nombre));
@@ -2566,10 +2567,13 @@ function enviar(d, formato = 'remito') {
   // Si no: el archivo. Todo sincrónico hasta share(): Safari exige que siga "dentro" del toque.
   const numero = d.remito || S.siguienteRemito();
   const files =
-    formato === 'remito' ? [remitoPDF(d, numero)] : imagenes(datosReporte(d), `Presupuesto-${a?.patente || 'auto'}-${S.isoLocal(d.fecha)}.png`);
+    formato === 'remito'
+      ? [remitoPDF(d, numero)]
+      : imagenes({ ...datosReporte(d), numero }, `Presupuesto-${a?.patente || 'auto'}-${S.isoLocal(d.fecha)}.png`);
   compartir(files, S.getCliente(a?.clienteId)).then((r) => {
     if (!r) return;
-    if (formato === 'remito') S.numerarRemito(d, numero);
+    // La imagen también lleva el número del remito.
+    S.numerarRemito(d, numero);
     despuesDeEnviar(d, a, r, formato, files.length, primeraVez);
   });
 }
@@ -2895,6 +2899,8 @@ function datosResumen(a) {
     cliente: S.getCliente(a.clienteId),
     diag: { fecha, km, nota: '', items },
     modo: 'trabajo',
+    // El número del presupuesto de lo último que se arregló, si ya tiene.
+    numero: hechos.find((x) => x.diag.remito)?.diag.remito || null,
   };
 }
 

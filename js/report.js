@@ -1,5 +1,5 @@
-// Arma lo que recibe el cliente: la imagen para WhatsApp y el PDF (A4).
-// Fondo oscuro; lo principal son las fallas y la plata. El taller se ve por su logo y su contacto.
+// Arma lo que recibe el cliente: la imagen para WhatsApp y el remito en PDF (A4).
+// Lo principal son las fallas y la plata. El taller se ve por su logo y su contacto.
 import { fmtPatente, esPatenteVieja, fmtKm, fmtFechaLarga, nombreAuto, fmtPrecio, suma, conPrecio } from './store.js';
 
 const C = {
@@ -548,23 +548,8 @@ function preparar({ diag, modo = 'diagnostico' }) {
   };
 }
 
-// ---------- Imagen cuadrada para WhatsApp (1080 × 1080)
-// Cuadrada para que se vea entera en el chat, aunque el cliente no la abra.
-// La letra se achica según lo que haya que mostrar; si ni con la más chica entra,
-// sale en dos o más imágenes cuadradas ("1 de 2", "2 de 2") y el total va en la última.
-
-const LADO = 1080;
-const IESC = 1.5; // 1620 px: se lee bien al ampliarla y no pasa lo que WhatsApp guarda.
-
-// De la más grande a la más chica (medidas en px de la imagen de 1080).
-const DENSIDADES = [
-  { pad: 64, logo: 50, c1: 26, c2: 24, g1: 40, titulo: 92, gt: 14, fecha: 30, patente: 72, modelo: 28, sub: 26, div: 36, label: 24, dot: 16, dotGap: 16, gl: 8, gi: 16, gg: 40, texto: 44, lh: 56, g3: 36, label2: 22, nota: 30, gb: 22, colTotal: 420, subt: 26, tpad: 20, tlabel: 20, total: 60 },
-  { pad: 60, logo: 46, c1: 24, c2: 22, g1: 32, titulo: 80, gt: 12, fecha: 28, patente: 66, modelo: 26, sub: 24, div: 28, label: 22, dot: 14, dotGap: 14, gl: 6, gi: 12, gg: 28, texto: 36, lh: 46, g3: 28, label2: 20, nota: 25, gb: 22, colTotal: 400, subt: 26, tpad: 20, tlabel: 20, total: 60 },
-  { pad: 52, logo: 40, c1: 22, c2: 20, g1: 26, titulo: 68, gt: 10, fecha: 24, patente: 56, modelo: 22, sub: 20, div: 22, label: 20, dot: 12, dotGap: 12, gl: 4, gi: 8, gg: 22, texto: 30, lh: 38, g3: 24, label2: 18, nota: 22, gb: 16, colTotal: 380, subt: 24, tpad: 16, tlabel: 18, total: 52 },
-];
-
-// El logo va directo sobre el fondo oscuro, sin recuadro.
-// Si trae fondo blanco (un JPG), se le saca; si es oscuro y no se vería, va sobre un recuadro claro.
+// ---------- Logo del taller
+// Si trae fondo blanco (un JPG), se le saca. recuadro: es oscuro (sobre negro no se vería).
 const logosListos = new WeakMap();
 function prepararLogo(logo) {
   if (!logo?.complete || !logo.naturalWidth) return null;
@@ -626,344 +611,414 @@ function prepararLogo(logo) {
   return listo;
 }
 
-// Cada parte sabe su alto y cómo dibujarse. Con eso se elige la letra y se reparte en imágenes.
-// Se mide en un lienzo chico; usar(ctx) cambia al lienzo de la imagen antes de dibujar.
-function disposicion(ctx, p, datos, d, conPaginas = false) {
-  const { taller, auto, cliente, diag } = datos;
-  const W = LADO - 2 * d.pad;
-  const x0 = d.pad;
+// ---------- Imagen para WhatsApp: un remito blanco y vertical (1080 de ancho, el alto que pida).
+// Arriba el logo, la X y el número; el vehículo en un recuadro gris con la patente;
+// las fallas con su estado en una píldora; las cuentas con el total en amarillo;
+// lo que está bien en etiquetas verdes y el contacto del taller en una franja negra.
+// Si es muy largo sale en varias imágenes ("Hoja 1 de 2") y el total va en la última.
 
-  // --- Arriba: logo (o el nombre del taller) y el contacto de Ajustes.
+const IW = 1080;
+const IESC = 1.5; // 1620 px: se lee bien al ampliarla.
+const IMAX = 1920; // más alta, WhatsApp la achica y no se lee: se parte en hojas
+const IP = 64; // margen de los costados
+const IGAP = 40; // entre partes
+const IN = { tinta: '#141414', gris: '#66665F', raya: '#E3E3DD', panel: '#F3F3EF', numero: '#C8102E', grupo: '#9A5300' };
+const IPRIO = {
+  urgente: { label: 'Urgente', punto: '#C8102E', fondo: '#FCE9EB', texto: '#A50D26' },
+  pronto: { label: 'Pendiente', punto: '#E08300', fondo: '#FFF1DE', texto: '#8A4D00' },
+  hecho: { label: 'Hecho', punto: '#1E8E4E', fondo: '#E4F4EA', texto: '#13603A' },
+};
+const TILDE_PATH = 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z';
+let tildePath = null;
+const dosCifras = (v) => String(v).padStart(2, '0');
+const fechaNumeros = (ts) => {
+  const d = new Date(ts);
+  return `${dosCifras(d.getDate())}/${dosCifras(d.getMonth() + 1)}/${d.getFullYear()}`;
+};
+
+// Cada parte sabe su alto y se dibuja con dibujar(c, y). Se mide en un lienzo chico.
+function piezasImagen(ctx, datos) {
+  const { taller, auto, cliente, diag, numero } = datos;
+  const p = preparar(datos);
+  const W = IW - 2 * IP;
+  const x0 = IP;
+  const x1 = IW - IP;
+  // Letra que se achica hasta entrar en su lugar.
+  const entra = (t, peso, fs, max, fuente = f, min = 14) => {
+    let s = fs;
+    while (s > min && ancho(ctx, t, fuente(peso, s)) > max) s -= 1;
+    return s;
+  };
+  const recortar = (t, fuente, max) => {
+    if (ancho(ctx, t, fuente) <= max) return t;
+    let s = t;
+    while (s.length > 1 && ancho(ctx, `${s}…`, fuente) > max) s = s.slice(0, -1);
+    return `${s.trimEnd()}…`;
+  };
+
+  // --- Encabezado: logo · X · título, número y fecha.
+  const colW = (W - 170) / 2;
   const logo = prepararLogo(datos.logo);
-  const tel = (taller?.telefono || '').trim();
-  const dir = (taller?.direccion || '').trim();
   const nombreTaller = (taller?.nombre || '').trim();
   let marca = null;
-  if (logo) {
-    const alto = logo.recuadro ? d.logo * 0.7 : d.logo;
-    const k = Math.min(alto / logo.h, (W * 0.5) / logo.w);
+  if (logo && logo.recuadro) {
+    // Un logo oscuro va directo sobre el blanco.
+    const k = Math.min(84 / logo.h, colW / logo.w);
+    marca = { alto: logo.h * k, dibujar: (c, y) => c.drawImage(logo.img, x0, y, logo.w * k, logo.h * k) };
+  } else if (logo) {
+    // Uno claro, sobre un recuadro negro.
+    const k = Math.min(60 / logo.h, (colW - 52) / logo.w);
     const lw = logo.w * k;
     const lh = logo.h * k;
-    const padR = logo.recuadro ? d.logo * 0.15 : 0;
     marca = {
-      ancho: lw + 2 * padR,
-      alto: lh + 2 * padR,
-      dibujar(x, y) {
-        if (logo.recuadro) {
-          rr(ctx, x, y, lw + 2 * padR, lh + 2 * padR, d.logo * 0.2);
-          ctx.fillStyle = C.mosaico;
-          ctx.fill();
-        }
-        ctx.drawImage(logo.img, x + padR, y + padR, lw, lh);
+      alto: lh + 44,
+      dibujar(c, y) {
+        rr(c, x0, y, lw + 52, lh + 44, 22);
+        c.fillStyle = IN.tinta;
+        c.fill();
+        c.drawImage(logo.img, x0 + 26, y + 22, lw, lh);
       },
     };
   } else if (nombreTaller) {
-    const fs = d.c1 * 1.35;
-    ctx.font = f(800, fs);
-    const t = wrap(ctx, nombreTaller, W * 0.5)[0];
-    marca = { ancho: ancho(ctx, t, f(800, fs)), alto: fs * 1.2, dibujar: (x, y) => texto(ctx, t, x, y + fs * 0.6, f(800, fs), C.texto, 'left', 0, 'middle') };
+    ctx.font = f(800, 36);
+    const lineas = wrap(ctx, nombreTaller, colW).slice(0, 2);
+    marca = { alto: lineas.length * 40, dibujar: (c, y) => lineas.forEach((l, i) => texto(c, l, x0, y + i * 40, f(800, 36), IN.tinta)) };
   }
-  const maxContacto = W - (marca ? marca.ancho + 32 : 0);
-  const contacto = [];
-  if (tel) contacto.push({ t: tel, fs: d.c1, peso: 600, color: '#D6D6CF', wa: true });
-  ctx.font = f(500, d.c2);
-  if (dir) for (const l of wrap(ctx, dir, maxContacto).slice(0, 2)) contacto.push({ t: l, fs: d.c2, peso: 500, color: C.gris });
-  const altoContacto = contacto.reduce((s, l) => s + l.fs * 1.2, 0) + Math.max(0, contacto.length - 1) * 4;
-  const altoFila1 = Math.max(marca ? marca.alto : 0, altoContacto);
-
-  // --- El título con la fecha, y a la derecha el vehículo.
-  const conPatente = !!auto?.patente;
-  const altoPat = d.patente;
-  const anchoPat = conPatente ? medidaPatente(auto.patente, altoPat) : 0;
-  const modelo = nombreAuto(auto || {});
-  const nombreCli = (cliente?.nombre || '').trim();
-  const km = diag.km ? `${fmtKm(diag.km)} km` : '';
-  const maxDer = W * 0.46;
-  ctx.font = f(700, d.modelo);
-  const l1 = modelo || nombreCli ? wrap(ctx, modelo || nombreCli, maxDer).slice(0, 2) : [];
-  const sub = [km, modelo ? nombreCli : ''].filter(Boolean).join(' · ');
-  ctx.font = f(500, d.sub);
-  const l2 = sub ? wrap(ctx, sub, maxDer).slice(0, 2) : [];
-  const anchoDer = Math.max(anchoPat, ...l1.map((l) => ancho(ctx, l, f(700, d.modelo))), ...l2.map((l) => ancho(ctx, l, f(500, d.sub))));
-  const altoTextoDer = l1.length * d.modelo * 1.2 + (l2.length ? 2 + l2.length * d.sub * 1.2 : 0);
-  const altoDer = (conPatente ? altoPat : 0) + (conPatente && altoTextoDer ? d.gt : 0) + altoTextoDer;
-  const maxTitulo = anchoDer ? W - anchoDer - 32 : W;
-  let fsTitulo = d.titulo;
-  const palabraMasLarga = (fs) => Math.max(...p.titulo.split(/\s+/).map((w) => ancho(ctx, w, f(800, fs))));
-  while (fsTitulo > 36 && palabraMasLarga(fsTitulo) > maxTitulo) fsTitulo -= 2;
-  ctx.font = f(800, fsTitulo);
-  const lineasTitulo = wrap(ctx, p.titulo, maxTitulo);
-
-  function bloqueTitulo(pagina) {
-    const fecha = pagina ? `${p.fecha} · ${pagina}` : p.fecha;
-    ctx.font = f(500, d.fecha);
-    const lineasFecha = wrap(ctx, fecha, maxTitulo);
-    const altoIzq = lineasTitulo.length * fsTitulo * 1.02 + d.gt + lineasFecha.length * d.fecha * 1.2;
-    return { lineasFecha, altoIzq, alto: Math.max(altoIzq, altoDer) };
-  }
-
+  const titulo = p.trabajo ? 'Trabajo realizado' : 'Presupuesto';
+  const fsTitulo = entra(titulo, 800, p.trabajo ? 46 : 54, colW, f, 30);
+  const num = numero ? `N° ${String(numero).padStart(5, '0')}` : '';
+  const fecha = fechaNumeros(p.trabajo ? ultimoHecho(diag) : diag.fecha);
+  const altoDer = fsTitulo * 1.05 + (num ? 6 + 42 : 0) + 6 + 24 * 1.2;
+  const altoCab = Math.max(marca ? marca.alto : 0, 92 + 10 + 2 * 18.75, altoDer);
   const cab = {
-    alto: altoFila1 + (altoFila1 ? d.g1 : 0) + bloqueTitulo(conPaginas ? '9 de 9' : '').alto,
-    dibujar(y, pagina) {
-      // Fila 1
-      if (marca) marca.dibujar(x0, y + (altoFila1 - marca.alto) / 2);
-      let cy = y + (altoFila1 - altoContacto) / 2;
-      for (const l of contacto) {
-        const mid = cy + (l.fs * 1.2) / 2;
-        texto(ctx, l.t, x0 + W, mid, f(l.peso, l.fs), l.color, 'right', 0, 'middle');
-        if (l.wa) glifoWA(ctx, x0 + W - ancho(ctx, l.t, f(l.peso, l.fs)) - 10 - l.fs, mid - l.fs / 2, l.fs);
-        cy += l.fs * 1.2 + 4;
+    alto: altoCab + 36 + 3,
+    dibujar(c, y, hoja) {
+      if (marca) marca.dibujar(c, y);
+      const cx = x0 + colW + 85;
+      rr(c, cx - 44.5, y + 1.5, 89, 89, 16.5);
+      c.lineWidth = 3;
+      c.strokeStyle = IN.tinta;
+      c.stroke();
+      texto(c, 'X', cx, y + 48, f(800, 62), IN.tinta, 'center', 0, 'middle');
+      ['Documento no válido', 'como factura'].forEach((l, i) => texto(c, l, cx, y + 102 + i * 18.75 + 9.4, f(600, 15), IN.gris, 'center', 0, 'middle'));
+      let ty = y;
+      texto(c, titulo, x1, ty, f(800, fsTitulo), IN.tinta, 'right', -0.02 * fsTitulo);
+      ty += fsTitulo * 1.05 + 6;
+      if (num) {
+        texto(c, num, x1, ty, fc(700, 40), IN.numero, 'right', 1.6);
+        ty += 42 + 6;
       }
-      if (altoFila1) y += altoFila1 + d.g1;
-      // Título y fecha
-      const b = bloqueTitulo(pagina);
-      let ty = y + (b.alto - b.altoIzq) / 2;
-      for (const l of lineasTitulo) {
-        texto(ctx, l, x0, ty, f(800, fsTitulo), C.texto, 'left', -0.03 * fsTitulo);
-        ty += fsTitulo * 1.02;
-      }
-      ty += d.gt;
-      for (const l of b.lineasFecha) {
-        texto(ctx, l, x0, ty, f(500, d.fecha), C.gris);
-        ty += d.fecha * 1.2;
-      }
-      // Vehículo
-      let vy = y + (b.alto - altoDer) / 2;
-      if (conPatente) {
-        dibujarPatente(ctx, auto.patente, x0 + W - anchoPat, vy, altoPat);
-        vy += altoPat + (altoTextoDer ? d.gt : 0);
-      }
-      for (const l of l1) {
-        texto(ctx, l, x0 + W, vy, f(700, d.modelo), C.texto, 'right');
-        vy += d.modelo * 1.2;
-      }
-      if (l2.length) vy += 2;
-      for (const l of l2) {
-        texto(ctx, l, x0 + W, vy, f(500, d.sub), C.gris, 'right');
-        vy += d.sub * 1.2;
-      }
-      return y + b.alto;
+      texto(c, hoja ? `${fecha} · ${hoja}` : fecha, x1, ty, f(600, 24), IN.gris, 'right');
+      c.fillStyle = IN.tinta;
+      c.fillRect(x0, y + altoCab + 36, W, 3);
     },
   };
 
-  // --- La lista: grupos (Urgente, Pendiente… o lo hecho y lo que queda) con sus renglones.
-  const grupos = p.trabajo
-    ? [
-        { label: 'ARREGLOS HECHOS', s: PRIO.bien, items: p.hechos, hechos: true },
-        { label: 'QUEDA PENDIENTE', s: PRIO.pronto, items: p.pendientes },
-      ]
-    : ['urgente', 'pronto'].map((k) => ({ label: PRIO[k].label.toUpperCase(), s: PRIO[k], items: p.aResolver.filter((i) => i.estado === k) }));
-  const indent = d.dot + d.dotGap;
-  const fsSub = Math.round(d.texto * 0.64);
-  const entradas = [];
-  for (const g of grupos) {
-    if (!g.items.length) continue;
-    const etiqueta = {
-      tipo: 'label',
-      grupo: g,
-      alto: d.label * 1.2,
-      dibujar(y) {
-        punto(ctx, x0 + d.dot / 2, y + (d.label * 1.2) / 2, d.dot / 2, g.s.dot);
-        texto(ctx, g.label, x0 + indent, y + (d.label * 1.2) / 2, f(800, d.label), g.s.text, 'left', 0.14 * d.label, 'middle');
-      },
-    };
-    g.etiqueta = etiqueta;
-    entradas.push(etiqueta);
-    for (const it of g.items) {
-      const precio = p.precios && it.precio && it.estado !== 'bien' ? fmtPrecio(it.precio) : '';
-      const wPrecio = precio ? ancho(ctx, precio, f(700, d.texto)) + 24 : 0;
-      ctx.font = f(500, d.texto);
-      const lineas = wrap(ctx, it.texto.trim(), W - indent - wPrecio);
-      const detalle = g.hechos && it.resultadoFecha
-        ? [fechaCorta(it.resultadoFecha), it.resultadoKm ? `${fmtKm(it.resultadoKm)} km` : null].filter(Boolean).join(' · ')
-        : '';
-      entradas.push({
-        tipo: 'item',
-        grupo: g,
-        alto: lineas.length * d.lh + (detalle ? fsSub * 1.3 : 0),
-        dibujar(y) {
-          lineas.forEach((l, i) => texto(ctx, l, x0 + indent, y + i * d.lh + d.lh / 2, f(500, d.texto), C.texto, 'left', 0, 'middle'));
-          if (precio) texto(ctx, precio, x0 + W, y + d.lh / 2, f(700, d.texto), C.texto, 'right', 0, 'middle');
-          if (detalle) texto(ctx, detalle, x0 + indent, y + lineas.length * d.lh + 2, f(500, fsSub), C.gris);
-        },
-      });
-    }
-  }
-
-  // --- Abajo: observaciones y lo que está bien a la izquierda; el total a la derecha.
-  const cuenta = p.precios ? cuentas(p.trabajo, p.vivos, p.aResolver, p.manoObra) : null;
-  const anchoRenglon = (fs) =>
-    Math.max(0, ...(cuenta?.renglones || []).map(([lbl, valor]) => ancho(ctx, lbl, f(500, fs)) + ancho(ctx, fmtPrecio(valor), f(700, fs))));
-  // Sin observaciones ni nada a la izquierda, la columna del total se puede ensanchar.
-  const hayIzq = !!p.nota || p.enBuenEstado.length > 0;
-  const cw = cuenta ? Math.min(hayIzq ? d.colTotal : W * 0.62, Math.max(d.colTotal, anchoRenglon(d.subt) + 56 + d.dot + 12 + 24)) : 0;
-  const anchoIzq = W - (cuenta ? cw + 40 : 0);
-  const izq = [];
-  if (p.nota) {
-    ctx.font = f(500, d.nota);
-    const lineas = wrap(ctx, p.nota, anchoIzq);
-    const lh = d.nota * 1.3;
-    izq.push({
-      alto: d.label2 * 1.2 + 8 + lineas.length * lh,
-      dibujar(y) {
-        texto(ctx, 'OBSERVACIONES', x0, y, f(800, d.label2), C.suave, 'left', 0.14 * d.label2);
-        lineas.forEach((l, i) => texto(ctx, l, x0, y + d.label2 * 1.2 + 8 + i * lh, f(500, d.nota), C.texto));
-      },
-    });
-  }
-  if (p.enBuenEstado.length) {
-    ctx.font = f(500, d.nota);
-    const lineas = wrap(ctx, p.enBuenEstado.map((i) => i.texto.trim()).join(', '), anchoIzq);
-    const lh = d.nota * 1.2;
-    izq.push({
-      alto: d.label2 * 1.2 + 6 + lineas.length * lh,
-      dibujar(y) {
-        punto(ctx, x0 + d.dot / 2, y + (d.label2 * 1.2) / 2, d.dot / 2, PRIO.bien.dot);
-        texto(ctx, 'REVISADO Y EN BUEN ESTADO', x0 + d.dot + 10, y + (d.label2 * 1.2) / 2, f(800, d.label2), PRIO.bien.text, 'left', 0.14 * d.label2, 'middle');
-        lineas.forEach((l, i) => texto(ctx, l, x0, y + d.label2 * 1.2 + 6 + i * lh, f(500, d.nota), C.gris));
-      },
-    });
-  }
-  const altoIzq = izq.reduce((s, b) => s + b.alto, 0) + Math.max(0, izq.length - 1) * d.gb;
-  let der = null;
-  if (cuenta) {
-    let fsRenglon = d.subt;
-    while (fsRenglon > 16 && anchoRenglon(fsRenglon) > cw - 56 - d.dot - 12 - 16) fsRenglon -= 1;
-    const altoRenglon = fsRenglon * 1.2;
-    const altoRenglones = cuenta.renglones.length * altoRenglon + Math.max(0, cuenta.renglones.length - 1) * 8;
-    const monto = fmtPrecio(cuenta.total);
-    let fsTotal = d.total;
-    while (fsTotal > 30 && ancho(ctx, monto, f(800, fsTotal)) > cw - 56) fsTotal -= 2;
-    const altoCaja = d.tpad + d.tlabel * 1.2 + 2 + fsTotal + d.tpad;
-    der = {
-      alto: altoRenglones + (cuenta.renglones.length ? 16 : 0) + altoCaja,
-      dibujar(x, y) {
-        for (const [lbl, valor, color] of cuenta.renglones) {
-          const mid = y + altoRenglon / 2;
-          punto(ctx, x + 28 + d.dot / 2, mid, d.dot / 2, color);
-          texto(ctx, lbl, x + 28 + d.dot + 12, mid, f(500, fsRenglon), C.gris, 'left', 0, 'middle');
-          texto(ctx, fmtPrecio(valor), x + cw - 28, mid, f(700, fsRenglon), C.texto, 'right', 0, 'middle');
-          y += altoRenglon + 8;
-        }
-        if (cuenta.renglones.length) y += 8;
-        rr(ctx, x, y, cw, altoCaja, 24);
-        ctx.fillStyle = C.acento;
-        ctx.fill();
-        texto(ctx, cuenta.etiqueta, x + 28, y + d.tpad, f(800, d.tlabel), C.oscuro, 'left', 0.16 * d.tlabel);
-        texto(ctx, monto, x + cw - 28, y + d.tpad + d.tlabel * 1.2 + 2, f(800, fsTotal), C.oscuro, 'right', -0.02 * fsTotal);
-      },
-    };
-  }
-  const pie =
-    izq.length || der
+  // --- El vehículo: patente, modelo, cliente y kilómetros, en un recuadro gris.
+  const PAT = 76;
+  const conPatente = !!auto?.patente;
+  const anchoPat = conPatente ? medidaPatente(auto.patente, PAT) : 0;
+  const modelo = nombreAuto(auto || {});
+  const nombreCli = (cliente?.nombre || '').trim();
+  const km = diag.km ? fmtKm(diag.km) : '';
+  const tx = x0 + 36 + (conPatente ? anchoPat + 36 : 0);
+  const tw = x1 - 36 - tx;
+  ctx.font = f(800, 34);
+  const lineasVeh = modelo ? wrap(ctx, modelo, tw).slice(0, 2) : [];
+  const conFila2 = !!(nombreCli || km);
+  const altoVeh = lineasVeh.length ? 19 * 1.2 + 4 + lineasVeh.length * 34 * 1.15 : 0;
+  const altoFila2 = conFila2 ? 19 * 1.2 + 4 + 27 * 1.2 : 0;
+  const altoTxt = altoVeh + (altoVeh && altoFila2 ? 20 : 0) + altoFila2;
+  const anchoKm = km ? Math.max(ancho(ctx, km, f(600, 27)), ancho(ctx, 'Kilómetros', f(600, 19))) + 32 : 0;
+  const cliTexto = nombreCli ? recortar(nombreCli, f(600, 27), tw - anchoKm) : '';
+  const panel =
+    conPatente || altoTxt
       ? {
-          alto: Math.max(altoIzq, der ? der.alto : 0),
-          dibujar(y) {
-            const alto = Math.max(altoIzq, der ? der.alto : 0);
-            let ly = y + alto - altoIzq;
-            for (const b of izq) {
-              b.dibujar(ly);
-              ly += b.alto + d.gb;
+          alto: Math.max(conPatente ? PAT : 0, altoTxt) + 64,
+          dibujar(c, y) {
+            rr(c, x0, y, W, this.alto, 28);
+            c.fillStyle = IN.panel;
+            c.fill();
+            if (conPatente) dibujarPatente(c, auto.patente, x0 + 36, y + (this.alto - PAT) / 2, PAT);
+            let ty = y + (this.alto - altoTxt) / 2;
+            if (lineasVeh.length) {
+              texto(c, 'Vehículo', tx, ty, f(600, 19), IN.gris);
+              ty += 19 * 1.2 + 4;
+              for (const l of lineasVeh) {
+                texto(c, l, tx, ty, f(800, 34), IN.tinta, 'left', -0.34);
+                ty += 34 * 1.15;
+              }
+              ty += 20;
             }
-            if (der) der.dibujar(x0 + W - cw, y + alto - der.alto);
+            if (cliTexto) {
+              texto(c, 'Cliente', tx, ty, f(600, 19), IN.gris);
+              texto(c, cliTexto, tx, ty + 19 * 1.2 + 4, f(600, 27), IN.tinta);
+            }
+            if (km) {
+              texto(c, 'Kilómetros', x1 - 36, ty, f(600, 19), IN.gris, 'right');
+              texto(c, km, x1 - 36, ty + 19 * 1.2 + 4, f(600, 27), IN.tinta, 'right');
+            }
           },
         }
       : null;
 
-  // Alto de una tanda de renglones, con sus espacios.
-  const altoLista = (lista) =>
-    lista.reduce((s, e, i) => {
-      if (!i) return s + e.alto;
-      const sep = e.tipo === 'label' ? d.gg : lista[i - 1].tipo === 'label' ? d.gl + d.gi : d.gi;
-      return s + sep + e.alto;
-    }, 0);
-
-  return {
-    usar(lienzo) {
-      ctx = lienzo;
+  // --- La lista: cada falla con su estado, el detalle y el importe.
+  const tabla = {
+    alto: 18 * 1.2 + 14 + 2,
+    dibujar(c, y) {
+      texto(c, 'DETALLE', x0 + 2, y, f(700, 18), IN.gris, 'left', 1.8);
+      if (p.precios) texto(c, 'IMPORTE', x1 - 2, y, f(700, 18), IN.gris, 'right', 1.8);
+      c.fillStyle = IN.tinta;
+      c.fillRect(x0, y + 18 * 1.2 + 14, W, 2);
     },
-    d,
-    cab,
-    entradas,
-    pie,
-    altoLista,
-    fijo: 2 * d.pad + cab.alto + 2 * d.div + 2,
-    altoPie: pie ? d.g3 + pie.alto : 0,
   };
-}
-
-// Elige la letra más grande con la que entra todo; si no entra, reparte en varias imágenes.
-function paginasImagen(ctx, datos) {
-  const p = preparar(datos);
-  let L;
-  for (const d of DENSIDADES) {
-    L = disposicion(ctx, p, datos, d);
-    if (L.fijo + L.altoLista(L.entradas) + L.altoPie <= LADO) return [{ L, entradas: L.entradas, pie: true }];
-  }
-  L = disposicion(ctx, p, datos, DENSIDADES.at(-1), true);
-  const cap = LADO - L.fijo;
-  const capUltima = cap - L.altoPie;
-  // Si un grupo sigue en la imagen siguiente, se repite su nombre arriba.
-  const conEtiqueta = (lista) => (lista[0]?.tipo === 'item' ? [lista[0].grupo.etiqueta, ...lista] : lista);
-  const tandas = [];
-  let actual = [];
-  for (const e of L.entradas) {
-    const prueba = [...actual, e];
-    if (!actual.length || L.altoLista(prueba) <= cap) {
-      actual = prueba;
-      continue;
+  const pildoraEstado = (c, x, y, s) => {
+    const w = 14 + 11 + 9 + ancho(c, s.label, f(700, 20)) + 16;
+    rr(c, x, y, w, 42, 21);
+    c.fillStyle = s.fondo;
+    c.fill();
+    punto(c, x + 14 + 5.5, y + 21, 5.5, s.punto);
+    texto(c, s.label, x + 14 + 11 + 9, y + 21.5, f(700, 20), s.texto, 'left', 0, 'middle');
+  };
+  const fila = (it, s) => {
+    const precio = p.precios && it.precio && it.estado !== 'bien' ? fmtPrecio(it.precio) : '';
+    const wPrecio = precio ? ancho(ctx, precio, f(700, 30)) + 24 : 0;
+    const xd = x0 + 2 + 172 + 24;
+    ctx.font = f(500, 29);
+    const lineas = wrap(ctx, it.texto.trim(), x1 - 2 - wPrecio - xd);
+    const alto = Math.max(92, lineas.length * 36.25 + 32);
+    return {
+      tipo: 'fila',
+      alto,
+      dibujar(c, y) {
+        const my = y + alto / 2;
+        pildoraEstado(c, x0 + 2, my - 21, s);
+        lineas.forEach((l, i) => texto(c, l, xd, my + (i - (lineas.length - 1) / 2) * 36.25, f(500, 29), IN.tinta, 'left', 0, 'middle'));
+        if (precio) texto(c, precio, x1 - 2, my, f(700, 30), IN.tinta, 'right', 0, 'middle');
+        c.fillStyle = IN.raya;
+        c.fillRect(x0, y + alto - 1.5, W, 1.5);
+      },
+    };
+  };
+  const grupo = (t) => ({ tipo: 'grupo', alto: 30 + 18 * 1.2 + 10, dibujar: (c, y) => texto(c, t.toUpperCase(), x0 + 2, y + 30, f(700, 18), IN.grupo, 'left', 1.8) });
+  const filas = [];
+  if (p.trabajo) {
+    for (const it of p.hechos) filas.push(fila(it, IPRIO.hecho));
+    if (p.pendientes.length) {
+      filas.push(grupo('Quedó pendiente'));
+      for (const it of p.pendientes) filas.push(fila(it, IPRIO[it.estado] || IPRIO.pronto));
     }
-    // Un nombre de grupo no queda solo al final: pasa con su primer renglón.
-    const pasa = actual.at(-1).tipo === 'label' ? [actual.pop()] : [];
-    if (actual.length) tandas.push(actual);
-    actual = conEtiqueta([...pasa, e]);
+  } else for (const it of p.aResolver) filas.push(fila(it, IPRIO[it.estado] || IPRIO.pronto));
+
+  // --- Abajo: observaciones a la izquierda; las cuentas y el total a la derecha.
+  const cuenta = p.precios ? cuentas(p.trabajo, p.vivos, p.aResolver, p.manoObra) : null;
+  const CW = 400;
+  const anchoIzq = cuenta ? W - CW - 40 : W;
+  ctx.font = f(500, 26);
+  const lineasNota = p.nota ? wrap(ctx, p.nota, anchoIzq) : [];
+  const altoIzq = lineasNota.length ? 19 * 1.2 + 8 + lineasNota.length * 26 * 1.4 : 0;
+  let der = null;
+  if (cuenta) {
+    // Un solo renglón igual al total no suma nada: va solo el total.
+    const renglones = cuenta.renglones.length > 1 ? cuenta.renglones : [];
+    const etiqueta = p.trabajo ? 'Total a pagar' : 'Total';
+    const monto = fmtPrecio(cuenta.total);
+    const fsEtiqueta = 26;
+    // Si al lado de la etiqueta el monto queda chico, va abajo, a lo ancho.
+    const enFila = entra(monto, 800, 54, CW - 56 - ancho(ctx, etiqueta, f(800, fsEtiqueta)) - 16, f, 30) >= 46;
+    const fsMonto = enFila ? entra(monto, 800, 54, CW - 56 - ancho(ctx, etiqueta, f(800, fsEtiqueta)) - 16, f, 30) : entra(monto, 800, 54, CW - 56, f, 30);
+    const altoCaja = enFila ? 102 : 140;
+    const fsRenglon = Math.min(24, ...renglones.map(([t, v]) => entra(`${t}${fmtPrecio(v)}`, 600, 24, CW - 12 - 16, f, 16)));
+    const altoRenglones = renglones.length * fsRenglon * 1.2 + Math.max(0, renglones.length - 1) * 14;
+    der = {
+      alto: altoRenglones + (renglones.length ? 20 : 0) + altoCaja,
+      dibujar(c, y) {
+        const x = x1 - CW;
+        for (const [t, v] of renglones) {
+          const my = y + (fsRenglon * 1.2) / 2;
+          texto(c, t, x + 6, my, f(500, fsRenglon), IN.tinta, 'left', 0, 'middle');
+          texto(c, fmtPrecio(v), x1 - 6, my, f(700, fsRenglon), IN.tinta, 'right', 0, 'middle');
+          y += fsRenglon * 1.2 + 14;
+        }
+        if (renglones.length) y += 6;
+        rr(c, x, y, CW, altoCaja, 24);
+        c.fillStyle = C.acento;
+        c.fill();
+        if (enFila) {
+          texto(c, etiqueta, x + 28, y + 51, f(800, fsEtiqueta), IN.tinta, 'left', 0, 'middle');
+          texto(c, monto, x1 - 28, y + 52, f(800, fsMonto), IN.tinta, 'right', -0.02 * fsMonto, 'middle');
+        } else {
+          texto(c, etiqueta, x + 28, y + 24 + 13, f(800, 22), IN.tinta, 'left', 0, 'middle');
+          texto(c, monto, x1 - 28, y + altoCaja - 22 - fsMonto / 2, f(800, fsMonto), IN.tinta, 'right', -0.02 * fsMonto, 'middle');
+        }
+      },
+    };
   }
-  // La última lleva el total: si no entra, se pasan renglones a una imagen más.
-  const resto = [];
-  while (actual.length && L.altoLista(actual) > capUltima) {
-    resto.unshift(actual.pop());
-    if (actual.at(-1)?.tipo === 'label') resto.unshift(actual.pop());
+  const pie =
+    altoIzq || der
+      ? {
+          alto: Math.max(altoIzq, der ? der.alto : 0),
+          dibujar(c, y) {
+            if (lineasNota.length) {
+              texto(c, 'Observaciones', x0, y, f(600, 19), IN.gris);
+              lineasNota.forEach((l, i) => texto(c, l, x0, y + 19 * 1.2 + 8 + i * 26 * 1.4, f(500, 26), IN.tinta));
+            }
+            if (der) der.dibujar(c, y);
+          },
+        }
+      : null;
+
+  // --- Lo que está en buen estado: etiquetas verdes, una al lado de la otra.
+  let bien = null;
+  if (p.enBuenEstado.length) {
+    const xEt = x0 + ancho(ctx, 'En buen estado', f(600, 19)) + 20;
+    const chips = [];
+    let cx = xEt;
+    let linea = 0;
+    for (const it of p.enBuenEstado) {
+      const t = recortar(it.texto.trim(), f(600, 21), W - 62);
+      const w = 12 + 24 + 8 + ancho(ctx, t, f(600, 21)) + 18;
+      if (cx > xEt && cx + w > x1) {
+        linea++;
+        cx = x0;
+      }
+      chips.push({ t, x: cx, w, linea });
+      cx += w + 12;
+    }
+    const lineas = linea + 1;
+    bien = {
+      alto: 1.5 + 28 + lineas * 44 + (lineas - 1) * 12,
+      dibujar(c, y) {
+        c.fillStyle = IN.raya;
+        c.fillRect(x0, y, W, 1.5);
+        const top = y + 1.5 + 28;
+        texto(c, 'En buen estado', x0, top + 22, f(600, 19), IN.gris, 'left', 0, 'middle');
+        tildePath ||= new Path2D(TILDE_PATH);
+        for (const ch of chips) {
+          const cy = top + ch.linea * 56;
+          rr(c, ch.x, cy, ch.w, 44, 22);
+          c.fillStyle = IPRIO.hecho.fondo;
+          c.fill();
+          c.save();
+          c.translate(ch.x + 12, cy + 10);
+          c.fillStyle = IPRIO.hecho.punto;
+          c.fill(tildePath);
+          c.restore();
+          texto(c, ch.t, ch.x + 12 + 24 + 8, cy + 22.5, f(600, 21), IPRIO.hecho.texto, 'left', 0, 'middle');
+        }
+      },
+    };
   }
-  if (actual.length) tandas.push(actual);
-  if (resto.length || !tandas.length) tandas.push(conEtiqueta(resto));
-  const n = tandas.length;
-  return tandas.map((entradas, i) => ({ L, entradas, pie: i === n - 1 }));
+
+  // --- Franja negra: dirección y WhatsApp del taller.
+  const dir = (taller?.direccion || '').trim();
+  const tel = (taller?.telefono || '').trim();
+  let franja = null;
+  if (dir || tel) {
+    const anchoTel = tel ? 28 + 12 + ancho(ctx, tel, f(600, 23)) : 0;
+    const dirTexto = dir ? recortar(dir, f(600, 23), W - anchoTel - (tel ? 40 : 0)) : '';
+    franja = {
+      alto: 88,
+      dibujar(c, y) {
+        c.fillStyle = IN.tinta;
+        c.fillRect(0, y, IW, 88);
+        if (dirTexto) texto(c, dirTexto, x0, y + 44, f(600, 23), '#FFFFFF', 'left', 0, 'middle');
+        if (tel) {
+          texto(c, tel, x1, y + 44, f(600, 23), '#FFFFFF', 'right', 0, 'middle');
+          glifoWA(c, x1 - ancho(c, tel, f(600, 23)) - 12 - 28, y + 30, 28);
+        }
+      },
+    };
+  }
+
+  return { cab, panel, tabla, filas, pie, bien, franja };
 }
 
-function pintarPagina(ctx, { L, entradas, pie }, alto, pagina) {
-  const { d } = L;
-  L.usar(ctx);
-  ctx.fillStyle = C.fondo;
-  ctx.fillRect(0, 0, LADO, alto);
-  let y = L.cab.dibujar(d.pad, pagina);
-  y += d.div;
-  ctx.fillStyle = C.linea;
-  ctx.fillRect(d.pad, y, LADO - 2 * d.pad, 2);
-  y += 2 + d.div;
-  entradas.forEach((e, i) => {
-    if (i) y += e.tipo === 'label' ? d.gg : entradas[i - 1].tipo === 'label' ? d.gl + d.gi : d.gi;
-    e.dibujar(y);
-    y += e.alto;
-  });
-  if (pie && L.pie) L.pie.dibujar(alto - d.pad - L.pie.alto);
+const sumarAltos = (lista) => lista.reduce((s, x) => s + x.alto, 0);
+
+// Reparte los renglones en hojas: el total y lo de abajo van en la última.
+function hojasImagen(P) {
+  const arriba = 60 + P.cab.alto + (P.panel ? IGAP + P.panel.alto : 0) + IGAP + P.tabla.alto;
+  const abajo = P.franja ? 56 + P.franja.alto : 64;
+  const cola = (P.pie ? IGAP + P.pie.alto : 0) + (P.bien ? IGAP + P.bien.alto : 0);
+  const SIGUE = 50;
+  const capUltima = IMAX - arriba - cola - abajo;
+  const capSigue = IMAX - arriba - SIGUE - abajo;
+  const { filas } = P;
+  const total = sumarAltos(filas);
+  const listo = (hojas) => ({ hojas, arriba, abajo, cola, SIGUE });
+  if (total <= capUltima || capSigue <= 0 || filas.length < 2) return listo([filas]);
+  // Con la menor cantidad de hojas posible, y parejas: no queda una hoja con un solo renglón.
+  for (let n = 2; n <= filas.length; n++) {
+    const enUltima = Math.min(capUltima, total / n);
+    const porHoja = Math.min(capSigue, (total - enUltima) / (n - 1));
+    const hojas = [];
+    let i = 0;
+    for (let h = 0; h < n - 1 && i < filas.length - 1; h++) {
+      const hoja = [];
+      while (i < filas.length - 1 && (!hoja.length || sumarAltos(hoja) + filas[i].alto <= porHoja)) hoja.push(filas[i++]);
+      // El nombre de un grupo no queda solo al final de una hoja.
+      if (hoja.length > 1 && hoja.at(-1).tipo === 'grupo') {
+        hoja.pop();
+        i--;
+      }
+      hojas.push(hoja);
+    }
+    const ultima = filas.slice(i);
+    if (sumarAltos(ultima) <= capUltima) return listo([...hojas, ultima]);
+  }
+  return listo([filas]);
 }
 
-// Devuelve una o más imágenes cuadradas (canvas).
+// Devuelve una o más imágenes (canvas), de 1080 de ancho y el alto que pida lo que llevan.
 export function dibujarImagenes(datos) {
   const medir = document.createElement('canvas');
   medir.width = medir.height = 1;
-  const paginas = paginasImagen(medir.getContext('2d'), datos);
-  const n = paginas.length;
-  return paginas.map((pag, i) => {
-    // Solo si una nota larguísima no entra ni sola, la última se estira hacia abajo.
-    const lleno = pag.L.fijo + pag.L.altoLista(pag.entradas) + (pag.pie ? pag.L.altoPie : 0);
-    const alto = Math.max(LADO, Math.ceil(lleno));
+  const P = piezasImagen(medir.getContext('2d'), datos);
+  const { hojas, arriba, abajo, cola, SIGUE } = hojasImagen(P);
+  const n = hojas.length;
+  return hojas.map((filas, i) => {
+    const ultima = i === n - 1;
+    const conFilas = filas.length > 0;
+    const contenido = arriba - (conFilas ? 0 : IGAP + P.tabla.alto) + sumarAltos(filas) + (ultima ? cola : SIGUE) + abajo;
+    const alto = Math.ceil(contenido);
     const cv = document.createElement('canvas');
-    cv.width = LADO * IESC;
+    cv.width = IW * IESC;
     cv.height = Math.ceil(alto * IESC);
-    const ctx = cv.getContext('2d');
-    ctx.scale(IESC, IESC);
-    pintarPagina(ctx, pag, alto, n > 1 ? `${i + 1} de ${n}` : '');
+    const c = cv.getContext('2d');
+    c.scale(IESC, IESC);
+    c.fillStyle = '#FFFFFF';
+    c.fillRect(0, 0, IW, alto);
+    let y = 60;
+    P.cab.dibujar(c, y, n > 1 ? `Hoja ${i + 1} de ${n}` : '');
+    y += P.cab.alto;
+    if (P.panel) {
+      y += IGAP;
+      P.panel.dibujar(c, y);
+      y += P.panel.alto;
+    }
+    if (conFilas) {
+      y += IGAP;
+      P.tabla.dibujar(c, y);
+      y += P.tabla.alto;
+      for (const e of filas) {
+        e.dibujar(c, y);
+        y += e.alto;
+      }
+    }
+    if (!ultima) texto(c, `Sigue en la hoja ${i + 2}`, IW - IP, y + 22, f(600, 22), IN.gris, 'right');
+    else {
+      if (P.pie) {
+        y += IGAP;
+        P.pie.dibujar(c, y);
+        y += P.pie.alto;
+      }
+      if (P.bien) {
+        y += IGAP;
+        P.bien.dibujar(c, y);
+      }
+    }
+    if (P.franja) P.franja.dibujar(c, alto - P.franja.alto);
     return cv;
   });
 }
