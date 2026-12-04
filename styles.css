@@ -1,20 +1,20 @@
 /* ---------- Tokens (oscuro, con acento amarillo) */
 
 :root {
-  --bg: #0f0f0f;
-  --bg-2: #0b0b0b;
-  --lateral: #121212;
-  --surface: #1a1a1a;
-  --surface-2: #222222;
-  --surface-3: #2e2e2e;
+  --bg: #1e2125;
+  --bg-2: #1a1d21;
+  --lateral: #1a1d21;
+  --surface: #2a2e33;
+  --surface-2: #32363c;
+  --surface-3: #3a3f45;
   --line: rgba(255, 255, 255, 0.06);
   --line-2: rgba(255, 255, 255, 0.08);
   /* El borde finito de tarjetas, campos y botones redondos */
   --borde: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --text: #f4f4ef;
-  --text-2: #d4d4cd;
-  --muted: #a3a39c;
-  --faint: #8c8c86;
+  --text: #f2f4f7;
+  --text-2: #d2d7de;
+  --muted: #a9afb8;
+  --faint: #949aa3;
   --accent: #e9f516;
   --accent-hover: #f4fa7a;
   --on-accent: #121212;
@@ -49,7 +49,7 @@
 [data-paso='enviar'] { --c: var(--accent); --c-bg: rgba(233, 245, 22, 0.12); --c-text: #eef57a; }
 [data-paso='espera'] { --c: var(--text-2); --c-bg: var(--surface-3); --c-text: var(--text-2); }
 [data-paso='repara'] { --c: var(--pronto); --c-bg: var(--pronto-bg); --c-text: var(--pronto-text); }
-[data-paso='pendientes'] { --c: #8c8c86; --c-bg: var(--surface-3); --c-text: #c9c9c2; }
+[data-paso='pendientes'] { --c: #949aa3; --c-bg: var(--surface-3); --c-text: #c6ccd4; }
 
 /* ---------- Base */
 
@@ -228,7 +228,7 @@ textarea:focus-visible {
   text-align: center;
   font-size: 14px;
   font-weight: 600;
-  color: #c9c9c2;
+  color: #c6ccd4;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -318,8 +318,8 @@ textarea:focus-visible {
 .plate.v {
   font-size: 3.7px;
   height: 8.6em;
-  background: #efefec;
-  border: 0.08em solid #bdbdb8;
+  background: #eef0f3;
+  border: 0.08em solid #bcc2ca;
   border-radius: 0.6em;
 }
 
@@ -430,7 +430,7 @@ textarea:focus-visible {
   width: 1.15em;
   height: 0.36em;
   border-radius: 0.18em;
-  background: #d3d3ce;
+  background: #d2d7de;
   box-shadow: inset 0 0.05em 0.08em rgba(0, 0, 0, 0.35);
 }
 
@@ -461,7 +461,7 @@ textarea:focus-visible {
   font-weight: 600;
   letter-spacing: 0.05em;
   padding-left: 0.05em;
-  color: #ececE8;
+  color: #ebedf0;
   text-shadow: -0.012em -0.012em 0 rgba(255, 255, 255, 0.85), 0.018em 0.022em 0 rgba(0, 0, 0, 0.95),
     0 0.04em 0.07em rgba(0, 0, 0, 0.6);
 }
@@ -913,7 +913,7 @@ input::-webkit-calendar-picker-indicator {
   border-radius: 27px;
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line);
-  color: #8c8c86;
+  color: #949aa3;
   transition: box-shadow 0.15s;
 }
 
@@ -1240,7 +1240,7 @@ input::-webkit-calendar-picker-indicator {
   line-height: 1;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #8c8c86;
+  color: #949aa3;
 }
 
 .avatar {
@@ -1350,7 +1350,7 @@ input::-webkit-calendar-picker-indicator {
   border-radius: 32px;
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line);
-  color: #8c8c86;
+  color: #949aa3;
   transition: box-shadow 0.15s;
 }
 
@@ -1624,7 +1624,7 @@ input::-webkit-calendar-picker-indicator {
   display: grid;
   place-items: center;
   flex: none;
-  color: #8c8c86;
+  color: #949aa3;
   border-radius: 20px;
 }
 
@@ -1639,7 +1639,7 @@ input::-webkit-calendar-picker-indicator {
 
 .add {
   align-items: center;
-  color: #8c8c86;
+  color: #949aa3;
 }
 
 .add .plus {
@@ -1685,7 +1685,7 @@ input::-webkit-calendar-picker-indicator {
   border: 0;
   outline: 0;
   border-radius: 12px;
-  background: #242424;
+  background: var(--surface-3);
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -1757,7 +1757,7 @@ input::-webkit-calendar-picker-indicator {
   padding: 0 18px 0 14px;
   border-radius: 21px;
   box-shadow: inset 0 0 0 1px var(--line-2);
-  color: #c9c9c2;
+  color: #c6ccd4;
   font-size: 13px;
   font-weight: 600;
 }
@@ -1919,7 +1919,7 @@ input::-webkit-calendar-picker-indicator {
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
   display: grid;
   place-items: center;
-  color: #e4e4dd;
+  color: #e2e6ec;
 }
 
 .stat-ic .icon {
@@ -1969,7 +1969,7 @@ input::-webkit-calendar-picker-indicator {
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #8c8c86;
+  color: #949aa3;
 }
 
 .cliente-info b {
@@ -2092,7 +2092,7 @@ input::-webkit-calendar-picker-indicator {
 .res-no[aria-pressed='true'] {
   background: var(--surface-3);
   color: var(--text);
-  box-shadow: inset 0 0 0 1.5px #8c8c86;
+  box-shadow: inset 0 0 0 1.5px #949aa3;
   font-weight: 700;
 }
 
@@ -2159,7 +2159,7 @@ input::-webkit-calendar-picker-indicator {
   gap: 8px;
   min-width: 0;
   font-size: 13px;
-  color: #c9c9c2;
+  color: #c6ccd4;
 }
 
 .nube .icon {
@@ -2320,7 +2320,7 @@ input::-webkit-calendar-picker-indicator {
   transform: translateX(-50%);
   padding: 8px 20px calc(18px + env(safe-area-inset-bottom));
   border-radius: 30px 30px 0 0;
-  background: #161616;
+  background: var(--surface);
   box-shadow: inset 0 1px 0 var(--line);
   display: flex;
   flex-direction: column;
@@ -2457,7 +2457,7 @@ input::-webkit-calendar-picker-indicator {
   gap: 8px;
   padding: 6px 6px 6px 20px;
   border-radius: 27px;
-  background: #2a2a2a;
+  background: #3a3f45;
   color: var(--text);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), inset 0 0 0 1px var(--line);
   opacity: 0;
@@ -2506,7 +2506,7 @@ input::-webkit-calendar-picker-indicator {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 4px 10px max(6px, env(safe-area-inset-bottom) - 10px);
-  background: #161616;
+  background: var(--bg-2);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   view-transition-name: menu-app;
 }
@@ -2526,7 +2526,7 @@ body.teclado .menu-app {
   font-size: 11px;
   line-height: 14px;
   font-weight: 500;
-  color: #8c8c86;
+  color: #949aa3;
   white-space: nowrap;
 }
 
@@ -2643,7 +2643,7 @@ body.teclado .menu-app {
 .hoy-grupo h2 small {
   font-size: 13px;
   font-weight: 600;
-  color: #8c8c86;
+  color: #949aa3;
 }
 
 .hoy-auto {
@@ -2714,7 +2714,7 @@ body.teclado .menu-app {
   height: 4px;
   margin-top: 3px;
   border-radius: 2px;
-  background: #2e2e2e;
+  background: var(--surface-3);
   overflow: hidden;
 }
 
@@ -2779,7 +2779,7 @@ body.teclado .menu-app {
   right: 16.667%;
   top: 25px;
   height: 2px;
-  background: #2e2e2e;
+  background: var(--surface-3);
 }
 
 .pasos-linea::after {
@@ -2797,7 +2797,7 @@ body.teclado .menu-app {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  color: #8c8c86;
+  color: #949aa3;
 }
 
 .veh-pasos b {
@@ -2809,7 +2809,7 @@ body.teclado .menu-app {
   max-width: 100%;
   padding: 0 4px;
   font-size: 11px;
-  color: #8c8c86;
+  color: #949aa3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3055,7 +3055,7 @@ body.teclado .menu-app {
   margin-top: 8px;
   font-size: 13px;
   font-weight: 700;
-  color: #c9c9c2;
+  color: #c6ccd4;
 }
 
 .sec-pie {
@@ -3215,7 +3215,7 @@ body.teclado .menu-app {
   border-radius: 22px;
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--line-2);
-  color: #e4e4dd;
+  color: #e2e6ec;
   font-size: 13px;
   font-weight: 600;
 }
@@ -3308,7 +3308,7 @@ body.teclado .menu-app {
   flex: 1;
   width: 2px;
   margin-top: 4px;
-  background: #2a2a2a;
+  background: var(--surface-3);
 }
 
 .dia:last-child .dia-marca::after {
@@ -3417,7 +3417,7 @@ body.teclado .menu-app {
 }
 
 .bar .icon-btn {
-  background: rgba(30, 30, 30, 0.7);
+  background: var(--surface);
 }
 
 /* Encabezado chico del vehículo (Reparación e Historial) */
@@ -3711,7 +3711,7 @@ h2.sec-sub {
   border-radius: 20px;
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--line);
-  color: #e4e4dd;
+  color: #e2e6ec;
   font-size: 13px;
   font-weight: 600;
   transition: transform 0.1s var(--suave);
@@ -3982,7 +3982,7 @@ body.teclado .fab {
   font-weight: 800;
   line-height: 18px;
   text-align: center;
-  box-shadow: 0 0 0 2px #161616;
+  box-shadow: 0 0 0 2px var(--bg-2);
 }
 
 /* Diagnóstico y Reparación sin encabezado del auto: arrancan debajo de la hora y la batería. */
@@ -4115,7 +4115,7 @@ body.teclado .fab {
 
 .envio-botones .envio-mail {
   flex: none;
-  background: #f4f4ef;
+  background: #f2f4f7;
   color: #121212;
   box-shadow: none;
 }
@@ -4260,14 +4260,14 @@ body.teclado .fab {
   flex: none;
   max-width: 100%;
   border-radius: 7px;
-  background: #1a1a1a linear-gradient(100deg, #1a1a1a 35%, #272727 50%, #1a1a1a 65%);
+  background: var(--surface) linear-gradient(100deg, var(--surface) 35%, var(--surface-2) 50%, var(--surface) 65%);
   background-size: 300% 100%;
   animation: brillo 1.4s var(--pareja) infinite backwards;
 }
 
 .sk.claro {
-  background-color: #242424;
-  background-image: linear-gradient(100deg, #242424 35%, #323232 50%, #242424 65%);
+  background-color: var(--surface-3);
+  background-image: linear-gradient(100deg, var(--surface-3) 35%, #444a51 50%, var(--surface-3) 65%);
 }
 
 @keyframes brillo {
@@ -5705,7 +5705,7 @@ button.row-main {
 .diag > .bottombar .envio {
   padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
   border-radius: 26px 26px 0 0;
-  background: #1a1a1a;
+  background: var(--surface);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
@@ -5745,7 +5745,7 @@ button.row-main {
   flex: none;
   width: 60px;
   height: 60px;
-  background: #2e2e2e;
+  background: var(--surface-3);
   box-shadow: none;
 }
 
@@ -5825,7 +5825,7 @@ button.row-main {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  border: 2.5px solid #6a6a64;
+  border: 2.5px solid #626870;
   display: grid;
   place-items: center;
   color: transparent;
@@ -6046,7 +6046,7 @@ button.row-main {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #2e2e2e;
+  background: var(--surface-3);
   transition: transform 0.1s var(--suave);
 }
 
@@ -6141,7 +6141,7 @@ button.row-main {
   height: 34px;
   padding: 4px;
   border-radius: 17px;
-  background: #4a4a46;
+  background: #474d55;
   transition: background 0.15s;
 }
 
@@ -6557,7 +6557,7 @@ body:has(.screen.diag > .bottombar) .snack {
   position: absolute;
   inset: 0 auto 0 calc(50% - 1px);
   width: 2px;
-  background: #33332f;
+  background: #30353b;
 }
 
 .hc-fila:first-child .hc-punto::before {
@@ -6817,7 +6817,7 @@ body:has(.screen.diag > .bottombar) .snack {
 
 @media (hover: hover) {
   .auto:hover {
-    background: #333333;
+    background: var(--surface-2);
   }
 }
 
@@ -8181,7 +8181,7 @@ textarea.input {
   }
 }
 
-/* ---------- Paleta del 4/12: fondo #0F0F0F, tarjetas #1A1A1A con un borde finito (el negro puro le sacaba contraste) */
+/* ---------- Paleta Pizarra (4/12): fondo #1E2125, tarjetas #2A2E33 con un borde finito */
 .auto,
 .tarjeta,
 .tarjeta-fallas,
@@ -8212,5 +8212,5 @@ textarea.input {
 }
 
 .agregar-raya {
-  border-color: #6a6a64;
+  border-color: #626870;
 }
