@@ -710,14 +710,15 @@ export const DIAS_AVISO = 7;
 export function avisoAuto(autoId) {
   const p = pasoAuto(autoId);
   if (!p) return null;
-  if (p.paso === 'enviar') return { clave: 'enviar', texto: 'Diagnóstico sin enviar' };
+  // texto: el aviso entero; corto: la etiqueta chica de la lista, debajo de la patente.
+  if (p.paso === 'enviar') return { clave: 'enviar', texto: 'Diagnóstico sin enviar', corto: 'Sin enviar' };
   if (p.paso !== 'espera' && p.paso !== 'repara') return null;
   const n = pendientesAuto(autoId).filter((x) => vigente(x.diag)).length;
   if (!n) return null;
   const ultimoArreglo = Math.max(0, ...hechosAuto(autoId).map((x) => x.it.resultadoFecha || 0));
   const desde = Math.max(p.d.enviado || 0, ultimoArreglo);
   if (Date.now() - desde > DIAS_AVISO * 864e5) return null;
-  return { clave: 'fallas', texto: n === 1 ? '1 falla sin reparar' : `${n} fallas sin reparar` };
+  return { clave: 'fallas', texto: n === 1 ? '1 falla sin reparar' : `${n} fallas sin reparar`, corto: `${n} sin reparar` };
 }
 
 // Rojo: queda algo urgente sin hacer. Amarillo: queda algo. Verde: al día.

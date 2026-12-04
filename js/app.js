@@ -436,9 +436,16 @@ function filaAuto(a, c, { onclick, cls = '' } = {}) {
       { class: 'auto-textos' },
       h('b', null, modelo || c?.nombre || 'Sin datos'),
       modelo && c?.nombre ? h('span', null, c.nombre) : null,
-      aviso ? h('em', { 'data-aviso': aviso.clave }, aviso.texto) : null,
     ),
-    a.patente ? plate(a.patente, 'chica') : null,
+    // A la derecha, la patente y abajo el aviso en una etiqueta chica: la tarjeta mide siempre lo mismo.
+    a.patente || aviso
+      ? h(
+          'span',
+          { class: 'auto-der' },
+          a.patente ? plate(a.patente, 'chica') : null,
+          aviso ? h('em', { 'data-aviso': aviso.clave, title: aviso.texto }, aviso.corto) : null,
+        )
+      : null,
   );
 }
 

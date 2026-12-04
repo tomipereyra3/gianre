@@ -8220,3 +8220,100 @@ textarea.input {
 .sheet > * {
   flex-shrink: 0;
 }
+
+/* ---------- Tarjetas de autos: siempre del mismo alto, con o sin aviso.
+   El aviso va en una etiqueta chica debajo de la patente, no en un tercer renglón. */
+.auto,
+.auto.nueva,
+.auto.exacto {
+  height: 68px;
+  min-height: 0;
+}
+
+.auto-der {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.auto-der em,
+.aviso-chico {
+  height: 18px;
+  margin: 0;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--text-2);
+  color: var(--tinta);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.auto-der em[data-aviso='enviar'],
+.aviso-chico[data-aviso='enviar'] {
+  background: var(--accent);
+}
+
+/* ---------- Filas de fallas y arreglos: siempre del mismo alto.
+   El nombre va en un renglón y, si es largo, se corta con "…" (como en el historial). */
+.falla.leida {
+  height: 66px;
+  min-height: 0;
+}
+
+.arreglo {
+  height: 64px;
+  min-height: 0;
+}
+
+.falla.leida .falla-cuerpo,
+.arreglo-datos,
+.arreglo-texto {
+  min-width: 0;
+}
+
+.falla.leida .falla-cuerpo b,
+.arreglo-texto b {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+
+/* ---------- Ajustes: todas las filas de 56, también "Cerrar sesión" con el mail abajo */
+.fila-taller {
+  height: 56px;
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.fila-taller-texto {
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.fila-taller-texto small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* En la compu la patente es más grande y hay lugar: el aviso va a la izquierda de la patente */
+@media (min-width: 1024px) {
+  .auto-der {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .auto-der em {
+    order: -1;
+  }
+}

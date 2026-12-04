@@ -206,6 +206,19 @@ function dibujo(markup, cls, viewBox) {
 
 const ranura = (cls) => h('i', { class: `pl-ranura ${cls}`, 'aria-hidden': 'true' });
 
+// Ancho de cada letra de la patente nueva, en em de la letra (medido en la app).
+// M y W son mucho más anchas: si el texto no entra, se angosta un poco en vez de salirse de la patente.
+const ANCHO_LETRA = {
+  A: 0.48, B: 0.47, C: 0.38, D: 0.48, E: 0.41, F: 0.38, G: 0.47, H: 0.5, I: 0.27, J: 0.31, K: 0.47, L: 0.37, M: 0.67,
+  N: 0.5, O: 0.48, P: 0.46, Q: 0.48, R: 0.48, S: 0.43, T: 0.41, U: 0.49, V: 0.46, W: 0.7, X: 0.48, Y: 0.45, Z: 0.42,
+  0: 0.46, 1: 0.33, 2: 0.44, 3: 0.42, 4: 0.45, 5: 0.44, 6: 0.45, 7: 0.41, 8: 0.46, 9: 0.45,
+};
+export function angostar(txt) {
+  // 0,46: los dos espacios y el margen.
+  const ancho = [...txt.replace(/\s/g, '')].reduce((s, c) => s + (ANCHO_LETRA[c] ?? 0.48), 0.46);
+  return ancho > 3.7 ? `transform: scaleX(${(3.7 / ancho).toFixed(3)})` : null;
+}
+
 export function plate(patente, size = '') {
   const txt = fmtPatente(patente);
   if (!txt) return h('span', { class: `plate none ${size}` }, h('span', { class: 'pl-txt' }, h('b', null, 'S/P')));
@@ -235,7 +248,7 @@ export function plate(patente, size = '') {
       h('span', { class: 'pl-pais' }, 'REPÚBLICA ARGENTINA'),
       h('span', { class: 'pl-bandera' }, h('i')),
     ),
-    h('span', { class: 'pl-txt' }, h('b', null, txt)),
+    h('span', { class: 'pl-txt' }, h('b', { style: angostar(txt) }, txt)),
   );
 }
 
