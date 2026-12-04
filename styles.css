@@ -6518,122 +6518,6 @@ body:has(.screen.diag > .bottombar) .snack {
   height: 20px;
 }
 
-.hist-clinico > .hc {
-  padding: 2px 16px 40px;
-}
-
-.hc-fila {
-  width: 100%;
-  min-height: 54px;
-  display: grid;
-  grid-template-columns: auto 30px minmax(0, 1fr) 22px;
-  align-items: center;
-  text-align: left;
-  border-radius: 14px;
-}
-
-.hc-fila:active {
-  background: var(--surface);
-}
-
-.hc-fecha {
-  min-width: 90px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-2);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.hc-punto {
-  position: relative;
-  align-self: stretch;
-  display: grid;
-  place-items: center;
-}
-
-.hc-punto::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 calc(50% - 1px);
-  width: 2px;
-  background: #30353b;
-}
-
-.hc-fila:first-child .hc-punto::before {
-  top: 50%;
-}
-
-.hc-fila:last-child .hc-punto::before {
-  bottom: 50%;
-}
-
-.hc-fila:only-child .hc-punto::before {
-  display: none;
-}
-
-/* Hay más abajo: la línea sigue. */
-.hc.cortada .hc-fila:last-child .hc-punto::before {
-  bottom: 0;
-}
-
-.hc-punto::after {
-  content: '';
-  position: relative;
-  width: 14px;
-  height: 14px;
-  border: 3px solid var(--bien);
-  border-radius: 50%;
-  background: var(--bien);
-}
-
-.hc-que {
-  min-width: 0;
-  padding-left: 4px;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.3;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.hc-fila.sin-hechos .hc-que {
-  color: var(--muted);
-}
-
-.hc-fila.sin-hechos .hc-punto::after {
-  border-color: var(--faint);
-  background: var(--bg);
-}
-
-.hc-fila > .icon {
-  width: 22px;
-  height: 22px;
-  color: var(--muted);
-}
-
-@media (max-width: 359px) {
-  .hc-fila {
-    grid-template-columns: auto 24px minmax(0, 1fr) 18px;
-  }
-
-  .hc-fecha {
-    min-width: 0;
-    font-size: 13px;
-  }
-
-  .hc-que {
-    padding-left: 2px;
-    font-size: 14px;
-  }
-
-  .hc-fila > .icon {
-    width: 20px;
-    height: 20px;
-  }
-}
-
 /* La visita abierta */
 .hist-clinico .tarjeta-fallas {
   padding: 4px 18px;
@@ -6769,7 +6653,7 @@ body:has(.screen.diag > .bottombar) .snack {
     padding: 16px 20px 24px;
   }
 
-  .hist-clinico > .hc {
+  .hist-clinico > .lt {
     padding-left: 20px;
     padding-right: 20px;
   }
@@ -6779,8 +6663,8 @@ body:has(.screen.diag > .bottombar) .snack {
     margin-right: 20px;
   }
 
-  .hc-fila:hover {
-    background: var(--surface);
+  .lt-visita:hover .lt-tarjeta {
+    background: var(--surface-2);
   }
 
   .visita-diag:hover {
@@ -7813,10 +7697,6 @@ textarea.input {
   min-height: 48px;
 }
 
-.hc-fila {
-  min-height: 48px;
-}
-
 .visita-fila,
 .visita-total {
   min-height: 50px;
@@ -8316,4 +8196,194 @@ textarea.input {
   .auto-der em {
     order: -1;
   }
+}
+
+/* ---------- Historial: línea de tiempo con una tarjeta por visita */
+.lt {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hist-clinico > .lt {
+  padding: 4px 16px 40px;
+}
+
+.lt-visita {
+  position: relative;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  text-align: left;
+  color: var(--text);
+}
+
+.lt-riel {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding-top: 18px;
+}
+
+/* La línea baja hasta la tarjeta siguiente; en la última se corta, salvo que haya más en "Ver todo". */
+.lt-riel::after {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 22px;
+  bottom: -14px;
+  width: 2px;
+  background: var(--surface-3);
+}
+
+.lt-visita:last-child .lt-riel::after {
+  display: none;
+}
+
+.lt.cortada .lt-visita:last-child .lt-riel::after {
+  display: block;
+  bottom: -12px;
+  background: linear-gradient(var(--surface-3), transparent);
+}
+
+.lt-punto {
+  position: relative;
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--bien);
+  box-shadow: 0 0 0 4px var(--bg);
+}
+
+.lt-visita.sin-hechos .lt-punto {
+  border: 2.5px solid var(--faint);
+  background: var(--bg);
+}
+
+.lt-tarjeta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px 14px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--borde);
+  transition: background 0.15s, transform 0.12s;
+}
+
+.lt-visita:active .lt-tarjeta {
+  transform: scale(0.98);
+}
+
+.lt-cab {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Si no entran al lado de la fecha, los km bajan un renglón (no se pisan con el total). */
+.lt-cuando {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.lt-cuando b {
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lt-cuando small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.lt-total {
+  flex: none;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lt-hechos {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lt-hechos li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.lt-hechos li > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lt-hechos .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--bien);
+}
+
+.lt-hechos .lt-mas {
+  padding-left: 24px;
+  color: var(--muted);
+}
+
+.lt-falta {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 2px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-2);
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--pronto);
+}
+
+.lt-falta .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.lt-falta > span > span {
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.lt-solo {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 500;
+  color: var(--muted);
 }

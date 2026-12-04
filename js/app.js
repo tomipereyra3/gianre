@@ -2736,7 +2736,7 @@ function pantallaAuto(a) {
   );
 }
 
-// ---------- Historial: un renglón por visita; al tocarlo se abre
+// ---------- Historial: una línea de tiempo con una tarjeta por visita; al tocarla se abre
 
 // Una visita es un día: lo que se arregló y los diagnósticos que le tocan.
 function visitasDe(a) {
@@ -2764,27 +2764,64 @@ function visitasDe(a) {
   return [...dias.values()].sort((x, y) => y.clave.localeCompare(x.clave));
 }
 
-// El trabajo que le da nombre a la visita: el más caro; si no hay precios, el más urgente.
-function tituloVisita(g) {
-  if (!g.hechos.length) return g.diags.some((d) => S.conPrecio(d.items)) ? 'Solo presupuesto' : 'Solo diagnóstico';
-  const [x] = [...g.hechos].sort(
-    (p, q) => (q.it.precio || 0) - (p.it.precio || 0) || S.PRIORIDAD[p.it.estado] - S.PRIORIDAD[q.it.estado],
-  );
-  return x.it.texto.trim();
+// Lo que quedó sin hacer en una visita, salvo que se haya arreglado más adelante.
+function faltaDe(a, g, hechos = S.hechosAuto(a.id)) {
+  const despues = (it, d) =>
+    hechos.some((x) => S.fold(x.it.texto) === S.fold(it.texto) && (x.it.resultadoFecha || x.diag.fecha) >= d.fecha);
+  return S.porSemaforo(g.diags.flatMap((d) => S.aResolver(d).filter((it) => !S.hecho(it) && !despues(it, d))));
 }
 
-const filaVisita = (a, g) =>
-  h(
-    'button',
-    { class: `hc-fila${g.hechos.length ? '' : ' sin-hechos'}`, type: 'button', onclick: () => go(`/auto/${a.id}/historial/${g.clave}`) },
-    h('span', { class: 'hc-fecha' }, S.fmtDia(g.ts)),
-    h('span', { class: 'hc-punto', 'aria-hidden': 'true' }),
-    h('span', { class: 'hc-que' }, tituloVisita(g)),
-    icon('chevron'),
-  );
+// Unos pocos nombres y "y 2 más".
+const algunos = (textos, cuantos) =>
+  textos.length > cuantos ? `${textos.slice(0, cuantos).join(', ')} y ${textos.length - cuantos} más` : textos.join(', ');
 
-const listaVisitas = (a, visitas, cortada = false) =>
-  h('div', { class: `hc${cortada ? ' cortada' : ''}` }, visitas.map((g) => filaVisita(a, g)));
+// La tarjeta de una visita: fecha, km y total; lo que se hizo con su tilde y lo que quedó pendiente.
+function tarjetaVisita(a, g, hechos) {
+  const total = S.suma(g.hechos.map((x) => x.it));
+  const falta = faltaDe(a, g, hechos);
+  const MAX = 4;
+  const lista = g.hechos.map((x) => x.it.texto.trim());
+  let cuerpo;
+  if (g.hechos.length) {
+    cuerpo = [
+      h(
+        'ul',
+        { class: 'lt-hechos' },
+        (lista.length > MAX ? lista.slice(0, MAX - 1) : lista).map((t) => h('li', null, icon('check'), h('span', null, t))),
+        lista.length > MAX ? h('li', { class: 'lt-mas' }, h('span', null, `y ${lista.length - MAX + 1} más`)) : null,
+      ),
+      falta.length
+        ? h('p', { class: 'lt-falta' }, icon('pendiente'), h('span', null, 'Quedó pendiente: ', h('span', null, algunos(falta.map((it) => it.texto.trim()), 2))))
+        : null,
+    ];
+  } else {
+    const items = g.diags.flatMap((d) => S.aResolver(d));
+    const n = items.length;
+    const que = g.diags.some((d) => S.conPrecio(d.items)) ? 'Presupuesto' : 'Diagnóstico';
+    cuerpo = h('p', { class: 'lt-solo' }, n ? `${que} de ${n === 1 ? '1 falla' : `${n} fallas`}, sin arreglos` : 'Todo en buen estado');
+  }
+  return h(
+    'button',
+    { class: `lt-visita${g.hechos.length ? '' : ' sin-hechos'}`, type: 'button', onclick: () => go(`/auto/${a.id}/historial/${g.clave}`) },
+    h('span', { class: 'lt-riel', 'aria-hidden': 'true' }, h('i', { class: 'lt-punto' })),
+    h(
+      'span',
+      { class: 'lt-tarjeta' },
+      h(
+        'span',
+        { class: 'lt-cab' },
+        h('span', { class: 'lt-cuando' }, h('b', null, S.fmtFecha(g.ts, true)), g.km ? h('small', null, `${S.fmtKm(g.km)} km`) : null),
+        total ? h('span', { class: 'lt-total' }, S.fmtPrecio(total)) : null,
+      ),
+      cuerpo,
+    ),
+  );
+}
+
+const listaVisitas = (a, visitas, cortada = false) => {
+  const hechos = S.hechosAuto(a.id);
+  return h('div', { class: `lt${cortada ? ' cortada' : ''}` }, visitas.map((g) => tarjetaVisita(a, g, hechos)));
+};
 
 // En la pantalla del auto van las últimas; el resto, en "Ver todo".
 function seccionHistorial(a) {
@@ -2817,10 +2854,7 @@ function pantallaHistorial(a) {
 function pantallaVisita(a, g) {
   const total = S.suma(g.hechos.map((x) => x.it));
   // Lo que quedó sin hacer, salvo que se haya arreglado más adelante en otra visita.
-  const hechos = S.hechosAuto(a.id);
-  const despues = (it, d) =>
-    hechos.some((x) => S.fold(x.it.texto) === S.fold(it.texto) && (x.it.resultadoFecha || x.diag.fecha) >= d.fecha);
-  const falta = S.porSemaforo(g.diags.flatMap((d) => S.aResolver(d).filter((it) => !S.hecho(it) && !despues(it, d))));
+  const falta = faltaDe(a, g);
   // Los presupuestos de ese día y los de cada cosa que se arregló.
   const diags = [...new Set([...g.diags, ...g.hechos.map((x) => x.diag)])].sort((x, y) => y.fecha - x.fecha);
   const filaDiag = (d) => {
